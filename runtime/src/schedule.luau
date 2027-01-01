@@ -15,6 +15,10 @@ export type Job = {
 	isCancelled: boolean,
 }
 
+type Running = { job: Job, thread: thread }
+
+type Result = { worked: true, pixels: buffer } | { worked: false, mistake: any }
+
 type Worker = { actor: Actor, job: Job? }
 
 local SMALL_PIXELS = 16384
@@ -23,7 +27,7 @@ local queue: { Job } = {}
 local readyWorkers: { Worker } = {}
 local made = 0
 local isListening = false
-local drawnHere: { job: Job, thread: thread }? = nil
+local drawnHere: Running? = nil
 local spent, begun = 0, 0
 
 local function isOverBudget(): boolean
@@ -36,21 +40,32 @@ local function rest()
 	end
 end
 
-local function goOn(thread: thread, job: Job): (boolean, boolean, any)
-	begun = os.clock()
-	local worked, result = coroutine.resume(thread, job.drawing, job.look, job.size.X, job.size.Y, job.plain, rest)
-	spent += os.clock() - begun
-	return coroutine.status(thread) == "dead", worked, result
+local function resultOf(worked: boolean, returned: any): Result
+	return if worked then { worked = true, pixels = returned } else { worked = false, mistake = returned }
 end
 
-local function finish(job: Job, worked: boolean, result: any)
+local function begin(job: Job): Running
+	return { job = job, thread = coroutine.create(draw.draw) }
+end
+
+local function resume(running: Running): Result?
+	local job, thread = running.job, running.thread
+	begun = os.clock()
+	local worked, returned = coroutine.resume(thread, job.drawing, job.look, job.size.X, job.size.Y, job.plain, rest)
+	spent += os.clock() - begun
+	return if coroutine.status(thread) == "dead" then resultOf(worked, returned) else nil
+end
+
+local function finish(job: Job, result: Result)
 	if job.isCancelled then
 		return
 	end
-	if not worked then
-		task.spawn(error, result, 0)
+	if result.worked then
+		job.done(result.pixels)
+	else
+		task.spawn(error, result.mistake, 0)
+		job.done(nil)
 	end
-	job.done(if worked then result else nil)
 end
 
 local function nextJob(): Job?
@@ -90,10 +105,10 @@ local function startWorkers()
 		module.Parent = copy
 		local done = Instance.new("BindableEvent")
 		done.Name = "Done"
-		done.Event:Connect(function(worked: boolean?, result: any)
+		done.Event:Connect(function(worked: boolean?, returned: any)
 			local job = worker.job
 			if job then
-				finish(job, worked == true, result)
+				finish(job, resultOf(worked == true, returned))
 			else
 				table.insert(readyWorkers, worker)
 			end
@@ -113,20 +128,20 @@ local function step()
 			if not job then
 				return
 			end
-			drawnHere = { job = job, thread = coroutine.create(draw.draw) }
+			drawnHere = begin(job)
 		end
-		local now = drawnHere :: { job: Job, thread: thread }
+		local now = drawnHere :: Running
 		if now.job.isCancelled then
 			coroutine.close(now.thread)
 			drawnHere = nil
 			continue
 		end
-		local isDone, worked, result = goOn(now.thread, now.job)
-		if not isDone then
+		local result = resume(now)
+		if not result then
 			return
 		end
 		drawnHere = nil
-		finish(now.job, worked, result)
+		finish(now.job, result)
 	end
 end
 
@@ -145,14 +160,15 @@ local function start(
 	local isQuiet = not drawnHere and (#queue == 0 or #readyWorkers > 0)
 	local isSmall = #readyWorkers == 0 or size.X * size.Y <= SMALL_PIXELS or settings.budget == math.huge
 	if isQuiet and isSmall and not isOverBudget() then
-		local thread = coroutine.create(draw.draw)
-		local isDone, worked, result = goOn(thread, job)
-		if not worked then
-			error(result, 0)
-		elseif isDone then
-			return result, nil
+		local running = begin(job)
+		local result = resume(running)
+		if result then
+			if not result.worked then
+				error(result.mistake, 0)
+			end
+			return result.pixels, nil
 		end
-		drawnHere = { job = job, thread = thread }
+		drawnHere = running
 		startWorkers()
 		return nil, job
 	end

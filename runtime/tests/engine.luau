@@ -372,6 +372,13 @@ return function(Context)
 			shown:set(drawing({ d = square, fill = BLUE }))
 			same(middle(label), "0 0 255 255")
 		end,
+		["a drawing without a size still shows nothing when its label grows"] = function()
+			local label = labelOf(32, 32)
+			svg.show(label, { width = 0, height = 0, shapes = {} }, nil, 32)
+			label.Size = UDim2.fromOffset(64, 64)
+			settle()
+			same(label.ImageContent, Content.none)
+		end,
 		["a mistake says what's wrong, and changes nothing that's shown"] = function()
 			local label = labelOf(32, 32)
 			local red = drawing({ d = square, fill = RED })

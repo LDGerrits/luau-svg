@@ -86,129 +86,140 @@ type Place = {
 
 local places: { [Instance]: Place } = setmetatable({}, { __mode = "kv" }) :: any
 
-type Coming = {
-	isDropped: boolean,
-	isPlacing: boolean,
-	tint: Color3?,
+type Wanted = {
+	drawing: Drawing,
+	how: Look,
+	plain: boolean,
+	tint: Color3,
+	size: number?,
+	slice: Rect?,
+}
+
+type Held = {
+	state: "drawing" | "warming" | "placing" | "shown" | "released",
+	content: Content?,
 	release: () -> (),
 }
 
-local function placeIn(label: ImageLabel | ImageButton): Place
-	local drawing: Drawing, size: number?, slice: Rect?
-	local how: Look, plain: boolean
-	local tint: Color3?
-	local length = 0
-	local isNew = true
-	local isOver = false
-	local hasChanged = false
-	local coming: Coming? = nil
-	local letGo = nothing
-
-	local function drop()
-		if coming then
-			coming.isDropped = true
-			tint = tint or coming.tint
-			coming.release()
-			coming = nil
-		end
+local function release(held: Held?)
+	if held then
+		held.state = "released"
+		held.release()
 	end
+end
 
-	local function update()
-		local isEmpty = isNew and not (drawing.width > 0 and drawing.height > 0)
-		local wide, high, room = extent(drawing, how.outline)
-		local asked: number
-		if size then
-			asked = size
-		elseif slice then
-			asked = math.max(wide, high)
-		else
-			local space = label.AbsoluteSize
-			asked = math.min(space.X / drawing.width, space.Y / drawing.height)
-				* math.max(drawing.width, drawing.height)
-		end
-		if not isEmpty and not (asked > 0 and asked < math.huge) then
-			length = 0
-			return
-		end
-		local wanted = if isEmpty then 0 else rounded(asked)
-		if not isNew and wanted <= length and wanted > length / 2 then
-			return
-		end
-		if coming and (coming.isPlacing or not isEmpty and not pictures.isThere(drawing, keyOf(how, wanted))) then
-			hasChanged = true
-			return
-		end
-		drop()
-		isNew, hasChanged, length = false, false, wanted
-		if isEmpty then
-			letGo()
-			letGo = nothing
-			label.ImageContent = Content.none
-			return
-		end
+local function lengthIn(label: ImageLabel | ImageButton, wanted: Wanted): number
+	local drawing = wanted.drawing
+	if wanted.size then
+		return wanted.size
+	elseif wanted.slice then
+		local wide, high = extent(drawing, wanted.how.outline)
+		return math.max(wide, high)
+	end
+	local space = label.AbsoluteSize
+	return math.min(space.X / drawing.width, space.Y / drawing.height) * math.max(drawing.width, drawing.height)
+end
 
-		local newCenter = if slice then centerOf(slice, room / 2, wanted / math.max(wide, high)) else nil
-		local isReleased, release = false, nothing
-		local mine: Coming = { isDropped = false, isPlacing = false, tint = tint, release = nothing }
-		tint = nil
-		function mine.release()
-			isReleased = true
-			release()
-		end
+local function put(label: ImageLabel | ImageButton, content: Content, wanted: Wanted, asked: number, length: number)
+	label.ImageContent = content
+	label.ImageRectOffset = Vector2.zero
+	label.ImageRectSize = Vector2.zero
+	if wanted.slice then
+		local wide, high, room = extent(wanted.drawing, wanted.how.outline)
+		label.ScaleType = Enum.ScaleType.Slice
+		label.SliceCenter = centerOf(wanted.slice, room / 2, length / math.max(wide, high))
+		label.SliceScale = asked / length
+	else
+		label.ScaleType = Enum.ScaleType.Fit
+	end
+end
+
+local function placeIn(label: ImageLabel | ImageButton): Place
+	local wanted: Wanted
+	local begun: { wanted: Wanted, length: number }? = nil
+	local tinted: Wanted? = nil
+	local coming: Held? = nil
+	local current: Held? = nil
+
+	local update: () -> ()
+
+	local function begin(asked: number, length: number)
+		local goal = wanted
+		local mine: Held = { state = "drawing", content = nil, release = nothing }
 		coming = mine
-		local picture: Content? = nil
-		local isAsked, isThere = false, false
 		local function arrive()
-			if mine.isDropped then
+			if mine.state == "released" then
 				return
-			elseif picture then
-				mine.isPlacing = true
-				label.ImageContent = picture
-				label.ImageRectOffset = Vector2.zero
-				label.ImageRectSize = Vector2.zero
-				if newCenter then
-					label.ScaleType = Enum.ScaleType.Slice
-					label.SliceCenter = newCenter
-					label.SliceScale = asked / wanted
-				else
-					label.ScaleType = Enum.ScaleType.Fit
+			end
+			if mine.content then
+				mine.state = "placing"
+				put(label, mine.content, goal, asked, length)
+				if tinted ~= goal then
+					tinted = goal
+					label.ImageColor3 = goal.tint
 				end
-				if mine.tint then
-					label.ImageColor3 = mine.tint
-				end
-				if mine.isDropped then
+				if mine.state == "released" then
 					return
 				end
-				isThere = true
-				letGo()
-				letGo = mine.release
+				mine.state = "shown"
+				release(current)
+				current = mine
 			else
-				tint = tint or mine.tint
+				release(mine)
 			end
 			coming = nil
-			if hasChanged then
-				update()
-			end
+			update()
 		end
-		release = hold(drawing, how, plain, wanted, function(content: Content?)
-			picture = content
-			if isThere then
-				if content and not isReleased then
+		mine.release = hold(goal.drawing, goal.how, goal.plain, length, function(content: Content?)
+			mine.content = content
+			if mine.state == "shown" then
+				if content then
 					label.ImageContent = content
 				end
-			elseif not isAsked then
-				isAsked = true
+			elseif mine.state == "drawing" then
 				local isNewImage = content and content.Object and content.Object ~= label.ImageContent.Object
-				if content and isNewImage and letGo ~= nothing then
+				if content and isNewImage and current then
+					mine.state = "warming"
 					task.spawn(warm, content, arrive)
 				else
 					arrive()
 				end
 			end
 		end)
-		if isReleased then
-			release()
+		if mine.state == "released" then
+			mine.release()
 		end
+	end
+
+	function update()
+		local drawing = wanted.drawing
+		local before = if begun and begun.wanted == wanted then begun else nil
+		if not (drawing.width > 0 and drawing.height > 0) then
+			if before or coming and coming.state == "placing" then
+				return
+			end
+			begun = { wanted = wanted, length = 0 }
+			release(coming)
+			release(current)
+			coming, current = nil, nil
+			label.ImageContent = Content.none
+			return
+		end
+		local asked = lengthIn(label, wanted)
+		if not (asked > 0 and asked < math.huge) then
+			begun = nil
+			return
+		end
+		local length = rounded(asked)
+		if before and length <= before.length and length > before.length / 2 then
+			return
+		end
+		if coming and (coming.state == "placing" or not pictures.isThere(drawing, keyOf(wanted.how, length))) then
+			return
+		end
+		release(coming)
+		begun = { wanted = wanted, length = length }
+		begin(asked, length)
 	end
 
 	local place = {} :: Place
@@ -216,31 +227,37 @@ local function placeIn(label: ImageLabel | ImageButton): Place
 	local resized = label:GetPropertyChangedSignal("AbsoluteSize"):Connect(update)
 	local destroying: RBXScriptConnection
 	function place.empty()
-		if isOver then
+		if not latest then
 			return
 		end
-		isOver = true
+		latest = nil
 		resized:Disconnect()
 		destroying:Disconnect()
 		places[label] = nil
-		drop()
-		letGo()
+		release(coming)
+		release(current)
+		coming, current = nil, nil
 		label.ImageContent = Content.none
 	end
 	function place.show(first: Drawing, firstLook: Look?, firstSize: number?): Shown
 		local shown = {} :: Shown
-		function shown:set(other: Drawing, look: Look?, otherSize: number?)
-			if isOver or latest ~= shown then
+		function shown:set(other: Drawing, look: Look?, size: number?)
+			if latest ~= shown then
 				return
 			end
-			local mistake = mistakes.inDrawing(other) or mistakes.inLook(look) or mistakes.inSize(otherSize)
+			local mistake = mistakes.inDrawing(other) or mistakes.inLook(look) or mistakes.inSize(size)
 			if mistake then
 				error(mistake, 2)
 			end
-			local newHow, newPlain, newTint = settle(other, look or {})
-			drawing, size, slice = other, otherSize, look and look.slice
-			how, plain, tint = newHow, newPlain, newTint
-			isNew = true
+			local how, plain, tint = settle(other, look or {})
+			wanted = {
+				drawing = other,
+				how = how,
+				plain = plain,
+				tint = tint,
+				size = size,
+				slice = look and look.slice,
+			}
 			update()
 		end
 		function shown:destroy()
@@ -252,8 +269,9 @@ local function placeIn(label: ImageLabel | ImageButton): Place
 		latest = shown
 		local worked, mistake = pcall(shown.set, shown, first, firstLook, firstSize)
 		if not worked then
-			latest = before
-			if not before then
+			if before then
+				latest = before
+			else
 				place.empty()
 			end
 			error(mistake, 0)
@@ -314,16 +332,17 @@ local function prepareAsync(drawings: {}, size: number, look: Look?)
 		end
 		local how, plain = settle(drawing, look or {})
 		local isThere = false
-		local release = nothing
+		local letGo = nothing
 		left += 1
-		release = hold(drawing, how, plain, rounded(size), function(content: Content?)
+		letGo = hold(drawing, how, plain, rounded(size), function(content: Content?)
 			if not isThere then
 				isThere = true
 				left -= 1
 			end
-			if not (content and content.Object) then
+			local canChange = content ~= nil and content.Object ~= nil
+			if not canChange then
 				task.defer(function()
-					release()
+					letGo()
 				end)
 			end
 		end)
