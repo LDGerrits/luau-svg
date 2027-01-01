@@ -6,7 +6,7 @@ The examples are in Luau. In roblox-ts everything has the same name, and is impo
 
 `svg.show(label, drawing, look?, size?)` fills an ImageLabel or ImageButton, and redraws when the label grows. It returns an object with `set(drawing, look?, size?)` and `destroy()`. When you destroy the label, it cleans up by itself.
 
-Pass a `size` in pixels if you know it. A label that you scale or tween is then drawn only once.
+Pass a `size` in pixels if you know it. It's faster, above all for a label that you scale or tween.
 
 Call `show` again on a label that you `:Clone()`, because the picture doesn't come along.
 
@@ -45,7 +45,7 @@ With a `slice`, the corners of a drawing keep their shape and the middle stretch
 svg.show(label, icons.panel, { slice = Rect.new(8, 8, 16, 16) })
 ```
 
-Each unit is one pixel. For larger corners, pass a `size` for the whole drawing. Here, `48` makes them 16 pixels.
+For larger corners, pass a `size`. Here, `48` doubles them.
 
 ## Draw in code
 
@@ -66,26 +66,21 @@ local shown = svg.show(label, ring(0))
 shown:set(ring(0.4))
 ```
 
-The fields have the names that SVG uses, written as in React. `svg.paths` has `circle`, `rect`, `arc` and `pie`, and [`types.luau`](../runtime/src/types.luau) lists every field.
+The fields have the names that SVG uses, written as in React. [`types.luau`](../runtime/src/types.luau) lists them all. `svg.paths` also has `circle`, `rect` and `pie`.
 
 To draw on something other than a label, `svg.pixels(drawing, size, look?)` returns a buffer for an EditableImage of your own.
 
-## Have icons ready
+## Load icons early
 
-An icon that's shown for the first time can take a few frames to appear. To have it ready, draw it while the game loads, with the size and look that you'll show it with:
+A new icon can take a few frames to appear. To avoid that, draw it while the game loads, with the size and look that you'll show it with:
 
 ```luau
-svg.prepareAsync(icons, 24) -- a whole module
-svg.prepareAsync({ icons.heart, icons.star }, 24) -- or a few
+svg.prepareAsync(icons, 24)
 ```
-
-It waits until they're drawn, for ten seconds at most.
 
 ## Fetch icons
 
-`luau-svg add lucide:heart lucide:star` downloads icons from [Iconify](https://icon-sets.iconify.design). Each becomes an `.svg` in your project, with its author and licence on the first line. The tool warns you when a licence asks for more, such as credit in your game.
-
-If you have several icon folders, choose one with `--to assets/icons`.
+`luau-svg add lucide:heart lucide:star` downloads icons from [Iconify](https://icon-sets.iconify.design). Each becomes an `.svg` in your project, with its author and licence on the first line.
 
 ## Configuration
 
@@ -106,21 +101,17 @@ You can also set:
 - **Fonts.** For `<text>`, list the font files at the top: `fonts = ["assets/fonts/*.ttf"]`.
 - **A colour to replace.** `current_color = "#000"` in a `[[drawings]]` turns that colour into `currentColor`, so that you can set it in the game.
 
-On CI, `luau-svg --check` fails if a module is out of date. If `--watch` misses changes on a network drive, add `--poll`.
+On CI, `luau-svg --check` fails if a module is out of date. `luau-svg --help` lists the other options.
 
-## Performance
+## Settings
 
-An icon is drawn once for each size, which takes about a millisecond on a fast computer. Drawing takes at most 4 milliseconds of a frame, and Actors help when there's a lot. You can show as many icons as you like. They're sharp up to 512 pixels.
-
-If you create hundreds of labels at once, give each a `size`, or Roblox recalculates the layout for every one.
-
-Change these before you show anything:
+The defaults suit most games. To change one, do it before you show anything:
 
 | `svg.settings` | Default | |
 | --- | --- | --- |
-| `budget` | `4` | Milliseconds of each frame for drawing. `math.huge` draws everything at once |
-| `workers` | `4` | Actors that help with drawing. `0` turns them off |
-| `density` | `2` | Pixels drawn for each pixel of the layout, for sharp phone screens. `1` uses a quarter of the memory |
+| `budget` | `4` | Milliseconds of each frame for drawing |
+| `workers` | `4` | Actors that help with drawing |
+| `density` | `2` | Sharpness on phone screens. `1` uses less memory |
 
 ## Install without Rokit
 

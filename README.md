@@ -59,7 +59,7 @@ Before you publish, turn on **Enable Mesh / Image APIs** in your game's settings
 - Draw progress rings and charts in code.
 - Fetch icons from nearly 300 sets, such as Lucide, Tabler and Phosphor.
 
-The [guide](docs/guide.md) shows how, and lists every setting.
+The [guide](docs/guide.md) shows how.
 
 ## What it supports
 
