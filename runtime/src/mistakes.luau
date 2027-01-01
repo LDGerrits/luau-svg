@@ -1,5 +1,4 @@
 --!strict
---- What's wrong with what the game gives, in words for whoever wrote it. Nothing when it's right.
 
 local LOOK = { color = "Color3", colors = "table", strokeWidth = "number", outline = "table", slice = "Rect" }
 
@@ -114,7 +113,6 @@ local function listed(names: { string }, last: string): string
 	return `{table.concat(names, ", ", 1, #names - 1)} {last} {names[#names]}`
 end
 
---- `stroke-linecap` and `strokeLineCap` are both close to `strokeLinecap`.
 local function bare(name: string): string
 	return (string.gsub(string.lower(name), "[-_:]", ""))
 end

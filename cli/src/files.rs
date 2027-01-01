@@ -1,5 +1,3 @@
-//! Finds the files of a glob. A link is followed, but not back into a folder that it's already in.
-
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -16,15 +14,12 @@ const OPTIONS: MatchOptions = MatchOptions {
 
 #[derive(Default)]
 pub struct Found {
-    /// With forward slashes, and beginning as the glob does.
     pub files: BTreeSet<String>,
-    /// What's watched beside the folders of the glob: where the links in them lead, and whether that's a whole folder.
     pub linked: BTreeSet<(PathBuf, bool)>,
 }
 
 enum Step<'a> {
     Plain(&'a str),
-    /// `**`
     Any,
     Like(Pattern),
 }
@@ -32,7 +27,6 @@ enum Step<'a> {
 struct Walk<'a> {
     steps: Vec<Step<'a>>,
     found: Found,
-    /// Where the links lead that it's in now.
     inside: Vec<PathBuf>,
 }
 
@@ -40,7 +34,6 @@ pub fn is_glob(path: &str) -> bool {
     path.contains(['*', '?', '['])
 }
 
-/// `pattern` is from `folder`, unless it's absolute.
 pub fn find(folder: &Path, pattern: &str) -> Result<Found, String> {
     let steps: Result<Vec<Step>, String> = (pattern.split('/'))
         .map(|step| match step {
@@ -61,7 +54,6 @@ pub fn find(folder: &Path, pattern: &str) -> Result<Found, String> {
 }
 
 impl Walk<'_> {
-    /// `name` is what the glob has come to, and ends in a slash when it's something.
     fn go(&mut self, folder: &Path, name: &str, at: usize) -> Result<(), String> {
         let is_last = at + 1 == self.steps.len();
         let like = match &self.steps[at] {
@@ -126,7 +118,6 @@ impl Walk<'_> {
     }
 }
 
-/// Nothing when it isn't there, as it may have gone since.
 fn read(folder: &Path) -> io::Result<Vec<fs::DirEntry>> {
     let folder = if folder.as_os_str().is_empty() {
         Path::new(".")

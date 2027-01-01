@@ -1,8 +1,3 @@
-//! Compiles .svg files into data that the Luau half of luau-svg draws.
-//!
-//! [`compile`] turns the text of one file into a [`Drawing`], and [`luau::module`] turns drawings into a module.
-//! [`project`] does both for all that a `luau-svg.toml` lists, and [`icons`] fetches more files for it.
-
 #![forbid(unsafe_code)]
 
 mod change;

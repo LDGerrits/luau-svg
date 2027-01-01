@@ -1,6 +1,5 @@
 --!strict
--- The life of a picture: drawn into an image that can change, and fixed after a moment. Fixed content doesn't count towards
--- the little memory that Roblox has for images that can change.
+-- Fixed content doesn't count towards the little memory that Roblox has for images that can change.
 local AssetService = game:GetService("AssetService")
 
 local schedule = require("./schedule")
@@ -164,8 +163,7 @@ local function finish(picture: Picture, pixels: buffer?)
 	end
 end
 
---- What goes wrong is only told of in the output. It's no mistake of whoever shows it, who may be drawing the whole UI.
-local function beginIfRoom(picture: Picture): boolean
+local function beginUnlessFull(picture: Picture): boolean
 	if canFix and liveBytes > 0 and liveBytes + picture.bytes > LIVE_BYTES_ALLOWED then
 		return false
 	end
@@ -232,7 +230,7 @@ end
 function admit()
 	while #waiting > 0 do
 		local picture = table.remove(waiting, 1) :: Picture
-		if not beginIfRoom(picture) then
+		if not beginUnlessFull(picture) then
 			table.insert(waiting, 1, picture)
 			askAgain()
 			return
@@ -293,7 +291,7 @@ local function hold(
 		pictures[drawing] = all
 	end
 	all[key] = picture
-	if #waiting > 0 or not beginIfRoom(picture) then
+	if #waiting > 0 or not beginUnlessFull(picture) then
 		table.insert(waiting, picture)
 		if #waiting == 1 then
 			fixAll()
@@ -305,7 +303,6 @@ local function hold(
 	end
 end
 
---[=[ Whether a picture can be shown right away. ]=]
 local function isThere(drawing: types.Drawing, key: string): boolean
 	local all = pictures[drawing]
 	local known = all and all[key]

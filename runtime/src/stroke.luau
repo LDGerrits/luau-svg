@@ -1,8 +1,6 @@
 --!strict
 --!native
 --!optimize 2
--- Turns a line with a width into the loops around it. All of them go round the same way, so where they lie over each
--- other, or over themselves, they never cancel out.
 local path = require("./path")
 
 type Contour = path.Contour
@@ -17,13 +15,11 @@ export type Pen = {
 local MOST_DASHES = 4096
 local CORNERS_A_REST = 64
 
---[=[ The corners without those in the same place, and the way and length to the next one. ]=]
 type Trail = {
 	count: number,
 	xs: { number },
 	ys: { number },
 	smooth: { [number]: boolean },
-	--- These are for the line that leaves each corner.
 	wayX: { number },
 	wayY: { number },
 	length: { number },
@@ -68,7 +64,6 @@ local function trailOf(contour: Contour, near: number): Trail
 	}
 end
 
---- How far it turns at a corner.
 local function turnAt(trail: Trail, before: number, after: number): number
 	local wayX, wayY = trail.wayX, trail.wayY
 	return math.atan2(
@@ -77,7 +72,6 @@ local function turnAt(trail: Trail, before: number, after: number): number
 	)
 end
 
---- Which way the curve goes that a line stands for, at a `part` of that line. The line itself only goes that way halfway.
 local function wayAt(trail: Trail, at: number, part: number): (number, number)
 	local count, length = trail.count, trail.length
 	local before, after = (at - 2) % count + 1, at % count + 1
@@ -93,10 +87,6 @@ local function wayAt(trail: Trail, at: number, part: number): (number, number)
 	return x * cos - y * sin, x * sin + y * cos
 end
 
---[=[
-	The loops around a line. `tolerance` is how far they may stay from being round. `rest` is called all the way through, and
-	may wait for the next frame.
-]=]
 local function outline(contour: Contour, pen: Pen, tolerance: number, rest: () -> ()): { { number } }
 	local half = pen.width / 2
 	local cap, join = pen.cap, pen.join
@@ -112,7 +102,6 @@ local function outline(contour: Contour, pen: Pen, tolerance: number, rest: () -
 		size += 2
 	end
 
-	--- From one side of a point to another around it, both included.
 	local function round(x: number, y: number, fromX: number, fromY: number, turn: number)
 		local steps = math.max(1, math.ceil(turn / stepMost))
 		local from = math.atan2(fromY, fromX)
@@ -136,7 +125,6 @@ local function outline(contour: Contour, pen: Pen, tolerance: number, rest: () -
 		return {}
 	end
 
-	--- Along the left of a corner, coming in one way and leaving the other.
 	local function corner(index: number, inX: number, inY: number, outX: number, outY: number, shortest: number)
 		if index % CORNERS_A_REST == 0 then
 			rest()
@@ -223,7 +211,6 @@ local function outline(contour: Contour, pen: Pen, tolerance: number, rest: () -
 	return { loop }
 end
 
---[=[ The pieces that dashes leave of a line. ]=]
 local function dashed(contour: Contour, dashes: { number }, offset: number, rest: () -> ()): { Contour }
 	local pattern = if #dashes % 2 == 1
 		then table.move(dashes, 1, #dashes, #dashes + 1, table.clone(dashes))
@@ -282,7 +269,6 @@ local function dashed(contour: Contour, dashes: { number }, offset: number, rest
 			local atX, atY = x + wayX * gone, y + wayY * gone
 			local way = Vector2.new(wayAt(trail, from, gone / long))
 			if index % 2 == 1 then
-				-- A dot needs some length to know which way it lies.
 				local more = if left == 0 then whole * 1e-4 else 0
 				put(atX + wayX * more, atY + wayY * more, false);
 				(piece :: Contour).ends = way
@@ -300,7 +286,6 @@ local function dashed(contour: Contour, dashes: { number }, offset: number, rest
 		end
 	end
 	if trail.closed and startsOn and piece and piece ~= pieces[1] then
-		-- The last one runs on into the first.
 		local first = pieces[1]
 		for at = 2, #first.points // 2 do
 			put(first.points[at * 2 - 1], first.points[at * 2], first.smooth[at] or false)

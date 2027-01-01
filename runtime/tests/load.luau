@@ -1,4 +1,3 @@
--- Loads a module of the runtime outside Roblox, with Roblox's own types from Lune.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local roblox = require("@lune/roblox")

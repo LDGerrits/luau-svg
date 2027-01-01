@@ -1,22 +1,10 @@
-//! Has the parts of a path go round so that what's filled always lies on the same side.
-//!
-//! The runtime adds up what each edge covers of a pixel. That's exact when crossing an edge always leads from nothing into
-//! the shape or back. Where two parts meet in one pixel and go round in opposite ways, or lie over each other by the
-//! even-odd rule, it isn't, and a seam shows.
-
 use usvg::tiny_skia_path::{Path, PathBuilder, PathSegment, Point};
 
-/// How many lines stand for a curve here.
 const STEPS: usize = 12;
-/// How far beside an edge it's looked at, as a part of the path's size.
 const BESIDE: f64 = 5e-5;
-/// Where along an edge.
 const SPOTS: [f64; 3] = [0.1, 0.5, 0.9];
-/// How much of the edges may be wrong, as those of two parts that were meant to touch can just cross.
 const SLACK: f64 = 0.002;
-/// Into how many rows and columns the path is divided, to look at the middle of each.
 const GRID: usize = 64;
-/// Such a path isn't an icon, and would take long.
 const MOST_EDGES: usize = 200_000;
 
 type Place = (f64, f64);
@@ -27,7 +15,6 @@ struct Edge {
     part: usize,
 }
 
-/// Edges by the rows that they're in, so that only a few have to be looked at for each place.
 struct Edges {
     all: Vec<Edge>,
     rows: Vec<Vec<usize>>,
@@ -57,7 +44,6 @@ impl Edges {
         (((y - self.top) / self.high).max(0.0) as usize).min(self.rows.len() - 1)
     }
 
-    /// How often all parts go round a place, each as often as `turns` says.
     fn winding(&self, (x, y): Place, turns: &[i32]) -> i32 {
         self.rows[self.row(y)]
             .iter()
@@ -77,8 +63,6 @@ impl Edges {
     }
 }
 
-/// The same area by the nonzero rule, or nothing when that can't be had by only turning parts round. With `keeps_all` none
-/// of them is left out, for a path that has a line as well.
 pub fn turned(path: &Path, is_even_odd: bool, keeps_all: bool) -> Option<Path> {
     let parts = parts_of(path);
     if parts.len() < 2 && !is_even_odd {
@@ -104,7 +88,6 @@ pub fn turned(path: &Path, is_even_odd: bool, keeps_all: bool) -> Option<Path> {
         }
     };
 
-    // The places at both sides of each edge, and how much of the path they speak for.
     let sides: Vec<(usize, f64, [Place; 2])> = (edges.all.iter())
         .flat_map(|edge| {
             let (x, y) = (edge.to.0 - edge.from.0, edge.to.1 - edge.from.1);
@@ -119,7 +102,6 @@ pub fn turned(path: &Path, is_even_odd: bool, keeps_all: bool) -> Option<Path> {
         .collect();
     let total: f64 = sides.iter().map(|(_, length, _)| length).sum();
 
-    // How much of each part has only its one side filled, and how much only its other.
     let mut lengths = vec![[0.0; 2]; parts.len()];
     for (part, length, places) in &sides {
         match places.map(|place| is_filled(edges.winding(place, &as_drawn))) {
@@ -155,7 +137,6 @@ pub fn turned(path: &Path, is_even_odd: bool, keeps_all: bool) -> Option<Path> {
         .sum();
     let is_same = wrong <= total * SLACK
         && (0..GRID * GRID).all(|index| {
-            // A little off the middle, as an edge often goes right through that.
             is_right((
                 left + width * ((index % GRID) as f64 + 0.513) / GRID as f64,
                 top + height * ((index / GRID) as f64 + 0.487) / GRID as f64,
@@ -178,7 +159,6 @@ pub fn turned(path: &Path, is_even_odd: bool, keeps_all: bool) -> Option<Path> {
     builder.finish()
 }
 
-/// What's drawn between one move and the next.
 fn parts_of(path: &Path) -> Vec<Vec<PathSegment>> {
     let mut parts: Vec<Vec<PathSegment>> = Vec::new();
     for segment in path.segments() {

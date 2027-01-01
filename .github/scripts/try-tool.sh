@@ -1,5 +1,4 @@
 #!/bin/bash
-# Writes drawings, checks them and watches for a change, in an empty folder: try-tool.sh <luau-svg> <folder>
 set -euo pipefail
 chmod +x "$1"
 tool=$(realpath "$1")

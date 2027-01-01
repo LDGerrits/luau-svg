@@ -7,15 +7,12 @@ local types = require("./types")
 type Paint = types.Paint
 type Transform = types.Transform
 
---[=[ Lays a paint over a stretch of pixels that's covered so much. ]=]
 export type Brush = (first: number, count: number, cover: number) -> ()
 
 local OPAQUE = 0xFF000000
---- Into how many steps a gradient goes from its beginning to its end. In linear RGB the first ones are large.
 local SHADES, LINEAR_SHADES = 255, 1023
 
---- How many steps linear RGB has on the way back to a byte. With fewer, dark colours would skip some.
-local FINE = 8191
+local LINEAR_STEPS = 8191
 
 local function toLight(value: number): number
 	return if value <= 0.04045 then value / 12.92 else ((value + 0.055) / 1.055) ^ 2.4
@@ -25,16 +22,14 @@ local function fromLight(light: number): number
 	return if light <= 0.0031308 then light * 12.92 else 1.055 * light ^ (1 / 2.4) - 0.055
 end
 
---- From a byte, and one more, to linear RGB.
-local LIGHTS = table.create(256, 0)
+local LINEAR_OF_BYTE = table.create(256, 0)
 for value = 0, 255 do
-	LIGHTS[value + 1] = toLight(value / 255)
+	LINEAR_OF_BYTE[value + 1] = toLight(value / 255)
 end
 
---- From each step of linear RGB to a byte.
-local VALUES = buffer.create(FINE + 1)
-for step = 0, FINE do
-	buffer.writeu8(VALUES, step, math.round(fromLight(step / FINE) * 255))
+local BYTE_OF_LINEAR = buffer.create(LINEAR_STEPS + 1)
+for step = 0, LINEAR_STEPS do
+	buffer.writeu8(BYTE_OF_LINEAR, step, math.round(fromLight(step / LINEAR_STEPS) * 255))
 end
 
 local function packed(color: Color3, opacity: number): number
@@ -44,7 +39,6 @@ local function packed(color: Color3, opacity: number): number
 		+ math.round(math.clamp(color.R, 0, 1) * 255)
 end
 
---[=[ Lays a colour over the pixel at a byte. `alpha` is how much of it, from 0 to 1, whatever the colour says. ]=]
 local function mix(pixels: buffer, at: number, color: number, alpha: number)
 	local under = buffer.readu32(pixels, at)
 	local had = bit32.rshift(under, 24)
@@ -65,7 +59,6 @@ local function mix(pixels: buffer, at: number, color: number, alpha: number)
 	)
 end
 
---[=[ The same, mixed in linear RGB. ]=]
 local function mixLinear(pixels: buffer, at: number, color: number, alpha: number)
 	local under = buffer.readu32(pixels, at)
 	local had = bit32.rshift(under, 24)
@@ -75,7 +68,7 @@ local function mixLinear(pixels: buffer, at: number, color: number, alpha: numbe
 	end
 	local all = alpha + had / 255 * (1 - alpha)
 	local share = alpha / all
-	local lights, values = LIGHTS, VALUES
+	local lights, values = LINEAR_OF_BYTE, BYTE_OF_LINEAR
 	local red = lights[bit32.band(under, 0xFF) + 1]
 	local green = lights[bit32.extract(under, 8, 8) + 1]
 	local blue = lights[bit32.extract(under, 16, 8) + 1]
@@ -86,9 +79,9 @@ local function mixLinear(pixels: buffer, at: number, color: number, alpha: numbe
 		pixels,
 		at,
 		(all * 255 + 0.5) // 1 * 0x1000000
-			+ buffer.readu8(values, (blue * FINE + 0.5) // 1) * 65536
-			+ buffer.readu8(values, (green * FINE + 0.5) // 1) * 256
-			+ buffer.readu8(values, (red * FINE + 0.5) // 1)
+			+ buffer.readu8(values, (blue * LINEAR_STEPS + 0.5) // 1) * 65536
+			+ buffer.readu8(values, (green * LINEAR_STEPS + 0.5) // 1) * 256
+			+ buffer.readu8(values, (red * LINEAR_STEPS + 0.5) // 1)
 	)
 end
 
@@ -214,7 +207,6 @@ local function brush(
 	if math.abs(size) < 1e-12 then
 		return final()
 	end
-	-- From the middle of a pixel back to the gradient's own places.
 	local ia, ib, ic, id = d / size, -b / size, -c / size, a / size
 	local ie, jf = -(ia * (e - 0.5) + ic * (f - 0.5)), -(ib * (e - 0.5) + id * (f - 0.5))
 
@@ -248,7 +240,6 @@ local function brush(
 		end
 		local right, down = (ia * alongX + ib * alongY) / long, (ic * alongX + id * alongY) / long
 		local start = ((ie - paint.x1) * alongX + (jf - paint.y1) * alongY) / long
-		-- Straight down, as most go: a row has one colour.
 		if math.abs(right) * width * last < 0.5 and spread == "pad" then
 			return function(first, count, cover)
 				local part = math.clamp(start + down * (first // width), 0, 1)
@@ -280,7 +271,6 @@ local function brush(
 		return final()
 	end
 	local fromX, fromY, fromR = paint.fx or toX, paint.fy or toY, paint.fr or 0
-	-- A circle that grows from the one to the other: the largest one that a place is on says how far along that is.
 	local moveX, moveY, grow = toX - fromX, toY - fromY, toR - fromR
 	local square = moveX * moveX + moveY * moveY - grow * grow
 	local isNested = square < 0
@@ -326,17 +316,14 @@ local function brush(
 		isOpaque and isNested
 end
 
---- Bytes between two rests.
-local STRETCH = 4096
+local BYTES_A_REST = 4096
 
---[=[ A part of the picture that's drawn by itself first. `left` and `top` say where it goes. ]=]
 export type Layer = { pixels: buffer, width: number, height: number, left: number, top: number }
 
 local function layer(left: number, top: number, width: number, height: number): Layer
 	return { pixels = buffer.create(width * height * 4), width = width, height = height, left = left, top = top }
 end
 
---[=[ Lays one over the other, where they meet. ]=]
 local function lay(under: Layer, over: Layer, opacity: number, linear: boolean, rest: () -> ())
 	local onto, from, mixed = under.pixels, over.pixels, mixerOf(linear)
 	local left, right = math.max(under.left, over.left), math.min(under.left + under.width, over.left + over.width)
@@ -357,7 +344,6 @@ local function lay(under: Layer, over: Layer, opacity: number, linear: boolean, 
 	end
 end
 
---[=[ Fills a layer with another that was drawn straight. `back` is where a place on the one is on the other. ]=]
 local function turn(onto: Layer, from: Layer, back: Transform, rest: () -> ())
 	local picture, width, height = from.pixels, from.width, from.height
 	local a, b, c, d, e, f = back[1], back[2], back[3], back[4], back[5], back[6]
@@ -415,10 +401,10 @@ local function hide(pixels: buffer, mask: buffer, by: "alpha" | "luminance" | "l
 	local size = buffer.len(pixels)
 	local byLuminance = by ~= "alpha"
 	local whole = if byLuminance then 0xFFFFFFFF else OPAQUE
-	local lights = if by == "linearLuminance" then LIGHTS else nil
-	for from = 0, size - 4, STRETCH do
+	local lights = if by == "linearLuminance" then LINEAR_OF_BYTE else nil
+	for from = 0, size - 4, BYTES_A_REST do
 		rest()
-		for at = from, math.min(from + STRETCH, size) - 4, 4 do
+		for at = from, math.min(from + BYTES_A_REST, size) - 4, 4 do
 			local seen = buffer.readu32(mask, at)
 			if seen >= whole then
 				continue
@@ -484,7 +470,6 @@ local function marksOf(pixels: buffer, width: number, height: number, leastPixel
 	return marks
 end
 
---[=[ Gives pixels that show nothing the colour beside them, for the same reason as `clear`. ]=]
 local function bleed(pixels: buffer, marks: Marks, rest: () -> ())
 	local bits, words, width, height = marks.bits, marks.words, marks.width, marks.height
 	local function copy(to: number, word: number, todo: number, way: number)
@@ -531,9 +516,9 @@ return {
 	clear = clear,
 	packed = packed,
 	mixerOf = mixerOf,
-	LIGHTS = LIGHTS,
-	VALUES = VALUES,
-	FINE = FINE,
+	LINEAR_OF_BYTE = LINEAR_OF_BYTE,
+	BYTE_OF_LINEAR = BYTE_OF_LINEAR,
+	LINEAR_STEPS = LINEAR_STEPS,
 	layer = layer,
 	lay = lay,
 	turn = turn,

@@ -1,5 +1,4 @@
 --!strict
--- Paths for what's awkward to write by hand.
 
 local function place(x: number, y: number): string
 	return string.format("%.4f %.4f", x, y)

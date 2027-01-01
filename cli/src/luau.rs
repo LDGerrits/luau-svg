@@ -1,11 +1,8 @@
-//! Writes drawings as a Luau module. The same drawings always give the same text.
-
 use std::collections::HashMap;
 use std::fmt::Display;
 
 use crate::drawing::*;
 
-/// A module that returns the drawings by name. `from` says in its first lines what it was made from.
 pub fn module(from: &str, drawings: &[(String, Drawing)]) -> String {
     let gradients = shared_gradients(drawings);
     let mut text = format!(
@@ -35,12 +32,10 @@ pub fn module(from: &str, drawings: &[(String, Drawing)]) -> String {
     text
 }
 
-/// Each group is two deeper than the one it's in.
-const DEPTH_OF_A_FUNCTION: usize = 16;
+const INDENTS_IN_A_FUNCTION: usize = 16;
 
 const WRITTEN: &str = "Written by luau-svg from ";
 
-/// Whether this is the text of a module, or of its types.
 pub(crate) fn is_ours(text: &str) -> bool {
     text.lines().take(2).any(|line| line.contains(WRITTEN))
 }
@@ -60,10 +55,8 @@ pub(crate) fn add(text: &mut String, depth: usize, line: &str) {
     text.push('\n');
 }
 
-/// What the gradients are called that are in a module more than once.
 type Shared = HashMap<String, String>;
 
-/// In the order in which they're met. Each is called after the first drawing that has it.
 fn shared_gradients(drawings: &[(String, Drawing)]) -> Vec<(String, String)> {
     let mut met: Vec<(String, &str)> = Vec::new();
     for (name, drawing) in drawings {
@@ -166,7 +159,7 @@ fn nodes(text: &mut String, depth: usize, all: &[Node], shared: &Shared) {
 /// Luau keeps what it has of every table that it's still in, in the 255 registers of a function. So one that's deep in others
 /// gets a function of its own.
 fn list_of_nodes(text: &mut String, depth: usize, name: &str, all: &[Node], shared: &Shared) {
-    let is_apart = depth.is_multiple_of(DEPTH_OF_A_FUNCTION);
+    let is_apart = depth.is_multiple_of(INDENTS_IN_A_FUNCTION);
     let (open, close) = if is_apart {
         ("(function(): { Node } return {", "} end)(),")
     } else {
@@ -177,7 +170,6 @@ fn list_of_nodes(text: &mut String, depth: usize, name: &str, all: &[Node], shar
     add(text, depth, close);
 }
 
-/// A table of what isn't as it would be without it.
 #[derive(Default)]
 struct Fields(Vec<String>);
 
@@ -356,7 +348,6 @@ fn list(numbers: &[f64]) -> String {
     format!("{{ {} }}", numbers.join(", "))
 }
 
-/// A name as the key of a table in Luau.
 fn key(name: &str) -> String {
     if is_word(name) {
         name.to_owned()
@@ -370,7 +361,6 @@ const KEYWORDS: &[&str] = &[
     "nil", "not", "or", "repeat", "return", "then", "true", "until", "while",
 ];
 
-/// Whether Luau takes it as a name without quotes.
 pub(crate) fn is_word(name: &str) -> bool {
     !name.starts_with(|first: char| first.is_ascii_digit())
         && name

@@ -1,5 +1,3 @@
-//! What a `luau-svg.toml` lists, and the modules that come of it.
-
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
@@ -23,7 +21,6 @@ pub struct Config {
     pub language: Language,
     #[serde(default)]
     pub names: Names,
-    /// Globs of the fonts that text may use.
     #[serde(default)]
     pub fonts: Vec<String>,
     pub drawings: Vec<Source>,
@@ -41,16 +38,12 @@ pub enum Language {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Source {
-    /// A glob of .svg files.
     pub input: String,
-    /// The module they go in. `{dir}` in it is the folder of each file, so that one glob can fill several modules.
     pub output: String,
-    /// A colour that becomes `currentColor`.
     #[serde(default)]
     pub current_color: Option<Rgb>,
 }
 
-/// A colour as CSS has it, such as `#000` or `black`.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(try_from = "String")]
 pub struct Rgb(pub [u8; 3]);
@@ -68,39 +61,30 @@ impl TryFrom<String> for Rgb {
 }
 
 pub struct Project {
-    /// Everything in the config goes from here.
     pub folder: PathBuf,
     pub config: Config,
 }
 
-/// What came of a project. A module with a mistake in one of its drawings isn't there.
 pub struct Built {
     pub modules: Vec<Module>,
     pub mistakes: Vec<String>,
-    /// The modules from before that have no drawings any more.
     pub leftovers: Vec<String>,
-    /// What may be meant otherwise, and is no mistake.
     pub hints: Vec<String>,
 }
 
 pub struct Module {
-    /// With forward slashes, from the folder of the project.
     pub path: String,
     pub text: String,
-    /// The same, for roblox-ts.
     pub types: Option<(String, String)>,
     pub count: usize,
 }
 
-/// The files of one module.
 #[derive(Default)]
 struct Group {
-    /// Each with the colour in it that becomes `currentColor`.
     files: BTreeMap<String, Option<Rgb>>,
     from: BTreeSet<String>,
 }
 
-/// The `luau-svg.toml` in this folder, or in the nearest one above it that has one.
 pub fn find_config(folder: &Path) -> Option<PathBuf> {
     folder
         .ancestors()
@@ -109,7 +93,6 @@ pub fn find_config(folder: &Path) -> Option<PathBuf> {
 }
 
 impl Project {
-    /// Or what's wrong with it.
     pub fn load(config: &Path) -> Result<Project, String> {
         let name = slashed(config);
         let text = fs::read_to_string(config).map_err(|error| format!("{name}: {error}"))?;
@@ -127,7 +110,6 @@ impl Project {
         })
     }
 
-    /// Makes every module, and writes none. What's wrong with the config itself is an error.
     pub fn build(&self) -> Result<Built, String> {
         let options = Options {
             fonts: self.fonts()?,
@@ -144,7 +126,6 @@ impl Project {
             leftovers: self.leftovers(&groups),
             hints: Vec::new(),
         };
-        // Whether any drawing has the colour.
         let mut currents: BTreeMap<[u8; 3], bool> = BTreeMap::new();
         for (output, group) in &groups {
             let before = built.mistakes.len();
@@ -192,13 +173,11 @@ impl Project {
         Ok(built)
     }
 
-    /// What the drawing of a file is called in its module.
     pub fn name_of(&self, file: &str) -> String {
         let stem = Path::new(file).file_stem().and_then(OsStr::to_str);
         self.config.names.of(stem.unwrap_or(file))
     }
 
-    /// The folder that its drawings are in, if that's one and the same for all of them.
     pub fn home(&self) -> Option<String> {
         let folders: BTreeSet<String> = (self.config.drawings.iter())
             .map(|source| halves(&given(&source.input)).0.to_owned())
@@ -209,14 +188,12 @@ impl Project {
             .cloned()
     }
 
-    /// An absolute path to something in the project, as it's from the folder of the project.
     pub fn within(&self, path: &str) -> String {
         let home = fs::canonicalize(if self.folder.as_os_str().is_empty() {
             Path::new(".")
         } else {
             &self.folder
         });
-        // It may not be there yet, unlike the folder that the project is in.
         let inside = home.ok().and_then(|home| {
             let path = Path::new(path);
             let real = path.ancestors().find_map(|above| {
@@ -228,7 +205,6 @@ impl Project {
         inside.unwrap_or_else(|| path.to_owned())
     }
 
-    /// Whether one of its modules gets this file.
     pub fn has(&self, file: &str) -> bool {
         let inputs = self.config.drawings.iter().map(|source| &source.input);
         inputs
@@ -236,7 +212,6 @@ impl Project {
             .any(|found| found == tidy(file))
     }
 
-    /// The folders that all of its files are in, and whether those in them count as well.
     pub(crate) fn places(&self) -> Vec<(PathBuf, bool)> {
         let inputs = self.config.drawings.iter().map(|source| &source.input);
         let patterns: Vec<&String> = inputs.chain(&self.config.fonts).collect();
@@ -267,7 +242,6 @@ impl Project {
         }
     }
 
-    /// Each in turn, or what's wrong with it.
     fn compile_all(
         &self,
         files: &[&String],
@@ -370,8 +344,6 @@ impl Project {
         Ok(groups)
     }
 
-    /// With a module for each folder, one stays behind when the last drawing goes from its folder. So do types, when the
-    /// language is Luau after all.
     fn leftovers(&self, groups: &BTreeMap<String, Group>) -> Vec<String> {
         let mut leftovers = BTreeSet::new();
         if self.config.language == Language::Luau {
@@ -392,7 +364,6 @@ impl Project {
                     _ => step.to_owned(),
                 })
                 .collect();
-            // What can't be looked for that way is only not told of.
             let modules = steps.join("/");
             for pattern in [types_path(&modules), modules] {
                 leftovers.extend(self.matches(&pattern).unwrap_or_default());
@@ -410,7 +381,6 @@ impl Project {
         leftovers.into_iter().collect()
     }
 
-    /// The files of a glob, with forward slashes, from the folder of the project.
     fn find(&self, pattern: &str) -> Result<Vec<String>, String> {
         let files = self.matches(pattern)?;
         if files.is_empty() && self.folder.join(given(pattern)).is_dir() {
@@ -425,7 +395,6 @@ impl Project {
 
     fn matches(&self, pattern: &str) -> Result<Vec<String>, String> {
         let pattern = given(pattern);
-        // Its name may have a letter that means something in a glob.
         if self.folder.join(&pattern).is_file() {
             return Ok(vec![tidy(&pattern)]);
         }
@@ -435,13 +404,11 @@ impl Project {
 }
 
 const DIR: &str = "{dir}";
-/// Fewer are done before another thread has begun.
 const FEWEST_A_THREAD: usize = 16;
 /// Groups can be a thousand deep, and a thread of its own has too little for that.
 pub(crate) const STACK: usize = 32 << 20;
 
 impl Module {
-    /// The files that it's made of, by path.
     pub fn files(&self) -> impl Iterator<Item = (&str, &str)> {
         let types = self
             .types
@@ -452,14 +419,12 @@ impl Module {
             .chain(types)
     }
 
-    /// The first of its files that isn't as it should be.
     pub fn stale(&self, folder: &Path) -> Option<&str> {
         self.files()
             .find(|(path, text)| !is_written(&folder.join(path), text))
             .map(|(path, _)| path)
     }
 
-    /// Whether anything had to be written.
     pub fn write(&self, folder: &Path) -> Result<bool, String> {
         for (path, _) in self.files() {
             let is_other = fs::read(folder.join(path)).is_ok_and(|there| {
@@ -489,9 +454,7 @@ fn is_written(file: &Path, text: &str) -> bool {
     fs::read_to_string(file).is_ok_and(|there| there.replace("\r\n", "\n") == text)
 }
 
-/// All at once, so that nothing that watches the file reads half of it.
 fn replace(file: &Path, text: &str) -> io::Result<()> {
-    // Behind a link, it's the file it leads to that changes.
     let file = fs::canonicalize(file).unwrap_or_else(|_| file.to_owned());
     let folder = file.parent().unwrap_or(Path::new(""));
     if !folder.as_os_str().is_empty() {
@@ -528,7 +491,6 @@ fn types_path(module: &str) -> String {
     format!("{}{stem}.d.ts", &module[..module.len() - file.len()])
 }
 
-/// A glob or a path as someone wrote it, with forward slashes.
 fn given(path: &str) -> String {
     let path = path.trim_start_matches("./");
     if cfg!(windows) {
@@ -542,18 +504,15 @@ pub(crate) fn slashed(path: &Path) -> String {
     given(&path.to_string_lossy())
 }
 
-/// The folder of a path, and what's in it.
 fn halves(path: &str) -> (&str, &str) {
     path.rsplit_once('/').unwrap_or(("", path))
 }
 
-/// Without the steps that go into a folder and out of it again.
 fn tidy(path: &str) -> String {
     let mut steps: Vec<&str> = Vec::new();
     for step in path.split('/') {
         match step {
             "." => {}
-            // Out of any folder is any folder again.
             ".." if steps.last() == Some(&"**") => {}
             ".." if steps.last().is_some_and(|last| !matches!(*last, ".." | "")) => {
                 steps.pop();
@@ -564,7 +523,7 @@ fn tidy(path: &str) -> String {
     steps.join("/")
 }
 
-/// The globs that a module was made from. A shell may have turned one into all of its files.
+/// A shell may have turned one into all of its files.
 fn origin(from: &BTreeSet<String>) -> String {
     let beside = |folder: &str| {
         (from.iter())

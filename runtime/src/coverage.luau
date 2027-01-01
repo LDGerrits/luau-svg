@@ -1,25 +1,18 @@
 --!strict
 --!native
 --!optimize 2
--- Works out how much of each pixel an area covers. Every edge says what it changes for the pixels right of it, so one walk
--- along a row adds up to what's covered. It's exact, not sampled, as long as no edges cross within a pixel.
 
 export type Coverage = {
 	width: number,
 	height: number,
-	--- What each pixel adds to the sum of its row. One column more than there are pixels, for an edge along the last.
 	sums: buffer,
-	--- A bit for each pixel that adds something.
 	marks: buffer,
-	--- The rows that have any.
 	top: number,
 	bottom: number,
-	--- Called for each row and some edges, and may wait for the next frame.
 	rest: () -> (),
 }
 
---- Less is what's left of adding up, and not an edge.
-local TINY = 1 / 1024
+local LEAST_COVER = 1 / 1024
 local EDGES_A_REST = 128
 
 local function create(width: number, height: number, rest: () -> ()): Coverage
@@ -93,8 +86,6 @@ local function edge(into: Coverage, fromX: number, fromY: number, toX: number, t
 			buffer.writef32(sums, at + 4, buffer.readf32(sums, at + 4) + much * share)
 			finish = pixel + 1
 		else
-			-- It goes through several pixels of this row: each gets what lies right of the edge in it, less what the ones
-			-- before it got.
 			local span = right - left
 			local before = 0
 			for column = pixel, finish - 1 do
@@ -114,7 +105,6 @@ local function edge(into: Coverage, fromX: number, fromY: number, toX: number, t
 	end
 end
 
---- An edge that has the middle of each pixel in or out, and so the whole pixel.
 local function hardEdge(into: Coverage, fromX: number, fromY: number, toX: number, toY: number)
 	local side = 1
 	if fromY > toY then
@@ -142,10 +132,6 @@ local function hardEdge(into: Coverage, fromX: number, fromY: number, toX: numbe
 	end
 end
 
---[=[
-	Adds the area inside a loop of x and y in turn, moved by `a` to `f` onto the pixels. A `crisp` one has no pixels that are
-	covered for a part.
-]=]
 local function add(
 	into: Coverage,
 	loop: { number },
@@ -175,10 +161,6 @@ local function add(
 	end
 end
 
---[=[
-	Calls `paint` for each stretch of pixels that's covered equally, with the first, how many, and how much from 0 to 1,
-	and empties it for the next area.
-]=]
 local function sweep(into: Coverage, evenOdd: boolean, paint: (first: number, count: number, cover: number) -> ())
 	local width, sums, marks = into.width, into.sums, into.marks
 	local stride, words = (width + 2) * 4, (width + 31) // 32
@@ -197,7 +179,7 @@ local function sweep(into: Coverage, evenOdd: boolean, paint: (first: number, co
 				local bit = bit32.countrz(bits)
 				bits = bit32.band(bits, bits - 1)
 				local x = word * 32 + bit
-				if cover > TINY and x > from then
+				if cover > LEAST_COVER and x > from then
 					paint(start + from, x - from, cover)
 				end
 				sum += buffer.readf32(sums, sumAt + x * 4)
@@ -210,12 +192,12 @@ local function sweep(into: Coverage, evenOdd: boolean, paint: (first: number, co
 						cover = 2 - cover
 					end
 				end
-				if cover > 1 - TINY then
+				if cover > 1 - LEAST_COVER then
 					cover = 1
 				end
 			end
 		end
-		if cover > TINY and width > from then
+		if cover > LEAST_COVER and width > from then
 			paint(start + from, width - from, cover)
 		end
 		buffer.writef32(sums, sumAt + width * 4, 0)

@@ -1,6 +1,4 @@
 --!strict
--- Has pictures drawn without holding up a frame: at once while there's time in it, and otherwise by Actors, or a bit each
--- frame where those can't run.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
@@ -13,7 +11,6 @@ export type Job = {
 	look: types.Look,
 	size: Vector2,
 	plain: boolean,
-	--- Hears the pixels, or nothing when there's a mistake in the drawing.
 	done: (pixels: buffer?) -> (),
 	isCancelled: boolean,
 }
@@ -23,13 +20,10 @@ type Worker = { actor: Actor, job: Job? }
 local SMALL_PIXELS = 16384
 
 local queue: { Job } = {}
---- The ones that have started.
-local workers: { Worker } = {}
+local readyWorkers: { Worker } = {}
 local made = 0
 local isListening = false
---- What's being drawn here, a bit each frame.
-local own: { job: Job, thread: thread }? = nil
---- Seconds of this frame, up to when it was last taken up.
+local drawnHere: { job: Job, thread: thread }? = nil
 local spent, begun = 0, 0
 
 local function isOverBudget(): boolean
@@ -42,7 +36,6 @@ local function rest()
 	end
 end
 
---[=[ Goes on with it until it's done, which this says, or the frame has no time left. ]=]
 local function goOn(thread: thread, job: Job): (boolean, boolean, any)
 	begun = os.clock()
 	local worked, result = coroutine.resume(thread, job.drawing, job.look, job.size.X, job.size.Y, job.plain, rest)
@@ -55,7 +48,6 @@ local function finish(job: Job, worked: boolean, result: any)
 		return
 	end
 	if not worked then
-		-- Whoever asked for it has gone on, so it's told of here.
 		task.spawn(error, result, 0)
 	end
 	job.done(if worked then result else nil)
@@ -103,7 +95,7 @@ local function startWorkers()
 			if job then
 				finish(job, worked == true, result)
 			else
-				table.insert(workers, worker)
+				table.insert(readyWorkers, worker)
 			end
 			handOut(worker)
 		end)
@@ -116,32 +108,28 @@ end
 local function step()
 	spent = 0
 	while not isOverBudget() do
-		if not own then
-			local job = if #workers == 0 then nextJob() else nil
+		if not drawnHere then
+			local job = if #readyWorkers == 0 then nextJob() else nil
 			if not job then
 				return
 			end
-			own = { job = job, thread = coroutine.create(draw.draw) }
+			drawnHere = { job = job, thread = coroutine.create(draw.draw) }
 		end
-		local now = own :: { job: Job, thread: thread }
+		local now = drawnHere :: { job: Job, thread: thread }
 		if now.job.isCancelled then
 			coroutine.close(now.thread)
-			own = nil
+			drawnHere = nil
 			continue
 		end
 		local isDone, worked, result = goOn(now.thread, now.job)
 		if not isDone then
 			return
 		end
-		own = nil
+		drawnHere = nil
 		finish(now.job, worked, result)
 	end
 end
 
---[=[
-	The pixels of a drawing when there's time for it in this frame, and otherwise the job that `done` will hear of. A
-	mistake in the drawing is an error here, or later in the output.
-]=]
 local function start(
 	drawing: types.Drawing,
 	look: types.Look,
@@ -154,8 +142,8 @@ local function start(
 		RunService.Heartbeat:Connect(step)
 	end
 	local job: Job = { drawing = drawing, look = look, size = size, plain = plain, done = done, isCancelled = false }
-	local isQuiet = not own and (#queue == 0 or #workers > 0)
-	local isSmall = #workers == 0 or size.X * size.Y <= SMALL_PIXELS or settings.budget == math.huge
+	local isQuiet = not drawnHere and (#queue == 0 or #readyWorkers > 0)
+	local isSmall = #readyWorkers == 0 or size.X * size.Y <= SMALL_PIXELS or settings.budget == math.huge
 	if isQuiet and isSmall and not isOverBudget() then
 		local thread = coroutine.create(draw.draw)
 		local isDone, worked, result = goOn(thread, job)
@@ -164,13 +152,13 @@ local function start(
 		elseif isDone then
 			return result, nil
 		end
-		own = { job = job, thread = thread }
+		drawnHere = { job = job, thread = thread }
 		startWorkers()
 		return nil, job
 	end
 	table.insert(queue, job)
 	startWorkers()
-	for _, worker in workers do
+	for _, worker in readyWorkers do
 		if not worker.job then
 			handOut(worker)
 		end

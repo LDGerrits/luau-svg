@@ -1,24 +1,19 @@
 --!strict
 --!native
 --!optimize 2
--- Blurs what's drawn, makes it thicker, and casts shadows of it. Averaging with the neighbours three times comes as close to a real blur as
--- an eye can tell, and takes as long for a wide one as for a narrow one.
 local pixels = require("./pixels")
 
 type Layer = pixels.Layer
 
---- Either numbers or vectors. A phone runs this without native code, where a vector costs as much as a single number.
 type Values = { any }
 
---- What's blurred: a value for each block of pixels, `wide` and `high`. `left` and `top` are where the first one is, and
---- outside of them everything is `zero`.
 type Plane = {
 	values: Values,
 	zero: any,
 	width: number,
 	height: number,
-	wide: number,
-	high: number,
+	blockWidth: number,
+	blockHeight: number,
 	left: number,
 	top: number,
 }
@@ -28,37 +23,29 @@ export type Cast = {
 	opacity: number,
 	x: number,
 	y: number,
-	--- How much further it goes on each side, in pixels.
-	wider: number,
-	higher: number,
-	--- The standard deviations of its blur, in pixels.
-	across: number,
-	down: number,
+	spreadX: number,
+	spreadY: number,
+	blurX: number,
+	blurY: number,
 	inner: boolean,
 	solid: boolean,
 	knockout: boolean,
 	linear: boolean,
 }
 
---- A blur this wide, in blocks, is as smooth as with a value for each pixel.
-local LEAST = 2
---- What averaging over the blocks and filling in between them blurs by itself.
-local ALREADY = 1 / 4
---- How many times more opaque something solid is than it was drawn.
-local SOLID = 127
+local BLOCKS_A_DEVIATION = 2
+local BLOCK_VARIANCE = 1 / 4
+local SOLID_GAIN = 127
 
---[=[ How many pixels past something its blur goes. ]=]
 local function reach(deviation: number): number
 	return if deviation > 0 then math.ceil(3 * deviation) + 3 else 0
 end
 
---[=[ How many pixels long the blocks can be, the way that something is blurred this much. ]=]
 local function blockFor(deviation: number): number
-	return math.max(1, deviation // LEAST)
+	return math.max(1, deviation // BLOCKS_A_DEVIATION)
 end
 
---- Blurs each of some lines, which are `count` values that lie `step` apart, and moves it by a part of a value.
-local function along(
+local function blurLines(
 	values: Values,
 	zero: any,
 	lines: number,
@@ -72,7 +59,6 @@ local function along(
 	if variance <= 0 and between == 0 then
 		return
 	end
-	-- Each time it averages this far to both sides, and a part of the next. Moving it by a part of a value blurs it too.
 	local each = math.max(variance - between * (1 - between), 0) / 3
 	local far = math.floor((math.sqrt(12 * each + 1) - 1) / 2)
 	local part = (2 * far + 1) * (far * (far + 1) - 3 * each) / (6 * (each - (far + 1) ^ 2))
@@ -126,56 +112,52 @@ local function along(
 	end
 end
 
---- Blurs it, and moves it by a part of a value. All of it is in values and not in pixels.
 local function blurPlane(plane: Plane, across: number, down: number, x: number, y: number, rest: () -> ())
 	local values, width, height = plane.values, plane.width, plane.height
 	local function varianceOf(deviation: number, block: number): number
-		return deviation ^ 2 - (if block > 1 then ALREADY else 0)
+		return deviation ^ 2 - (if block > 1 then BLOCK_VARIANCE else 0)
 	end
-	along(values, plane.zero, height, width, width, 1, varianceOf(across, plane.wide), x, rest)
-	along(values, plane.zero, width, 1, height, width, varianceOf(down, plane.high), y, rest)
+	blurLines(values, plane.zero, height, width, width, 1, varianceOf(across, plane.blockWidth), x, rest)
+	blurLines(values, plane.zero, width, 1, height, width, varianceOf(down, plane.blockHeight), y, rest)
 end
 
---- One for what comes onto a layer from another, when that's spread and then blurred this far.
 local function planeFor(
 	from: Layer,
 	onto: Layer,
-	wide: number,
-	high: number,
-	wider: number,
-	higher: number,
-	across: number,
-	down: number,
+	blockWidth: number,
+	blockHeight: number,
+	spreadX: number,
+	spreadY: number,
+	blurX: number,
+	blurY: number,
 	zero: any
 ): Plane
 	local function side(start: number, long: number, other: number, otherLong: number, spread: number, past: number)
 		spread = math.ceil(math.abs(spread))
 		local finish, otherFinish = start + long, other + otherLong
-		-- It has what's looked at, and what's blurred on its way.
 		local first = math.min(math.max(start, other - spread - past), math.max(start - spread, other) - past)
 		local last =
 			math.max(math.min(finish, otherFinish + spread + past), math.min(finish + spread, otherFinish) + past)
 		return first, math.max(0, last - first)
 	end
-	local left, long = side(from.left, from.width, onto.left, onto.width, wider, reach(across) + wide)
-	local top, tall = side(from.top, from.height, onto.top, onto.height, higher, reach(down) + high)
-	local width, height = math.ceil(long / wide), math.ceil(tall / high)
+	local left, long = side(from.left, from.width, onto.left, onto.width, spreadX, reach(blurX) + blockWidth)
+	local top, tall = side(from.top, from.height, onto.top, onto.height, spreadY, reach(blurY) + blockHeight)
+	local width, height = math.ceil(long / blockWidth), math.ceil(tall / blockHeight)
 	return {
 		values = table.create(width * height, zero),
 		zero = zero,
 		width = width,
 		height = height,
-		wide = wide,
-		high = high,
+		blockWidth = blockWidth,
+		blockHeight = blockHeight,
 		left = left,
 		top = top,
 	}
 end
 
---- Fills `line` with `count` pixels from `x` and `y` on. `mixed` is room to work in.
 local function row(from: Plane, x: number, y: number, count: number, line: Values, mixed: Values)
 	local values, width, height, zero = from.values, from.width, from.height, from.zero
-	local down = (y - from.top + 0.5) / from.high - 0.5
+	local down = (y - from.top + 0.5) / from.blockHeight - 0.5
 	local above = math.floor(down)
 	local much = down - above
 	local top = if above >= 0 and above < height then above * width else nil
@@ -184,15 +166,15 @@ local function row(from: Plane, x: number, y: number, count: number, line: Value
 		local value = if top then values[top + index] * (1 - much) else zero
 		mixed[index] = if bottom then value + values[bottom + index] * much else value
 	end
-	local wide = from.wide
-	local across = (x - from.left + 0.5) / wide - 0.5
+	local blockWidth = from.blockWidth
+	local across = (x - from.left + 0.5) / blockWidth - 0.5
 	local block = math.floor(across)
 	local part = across - block
 	local value = mixed[block + 1] or zero
 	local more = (mixed[block + 2] or zero) - value
 	for index = 1, count do
 		line[index] = value + more * part
-		part += 1 / wide
+		part += 1 / blockWidth
 		if part >= 1 then
 			part -= 1
 			block += 1
@@ -202,7 +184,6 @@ local function row(from: Plane, x: number, y: number, count: number, line: Value
 	end
 end
 
---- The colour of all there is, or nothing when there are several.
 local function soleColor(from: Layer, rest: () -> ()): number?
 	local sole: number? = nil
 	for y = 0, from.height - 1 do
@@ -221,31 +202,30 @@ local function soleColor(from: Layer, rest: () -> ()): number?
 	return sole or 0
 end
 
---- Adds how opaque each pixel is, from 0 to 255.
 local function addAlphas(into: Plane, from: Layer, solid: boolean, rest: () -> ())
-	local values, wide, high, across = into.values, into.wide, into.high, into.width
+	local values, blockWidth, blockHeight, across = into.values, into.blockWidth, into.blockHeight, into.width
 	local picture, width = from.pixels, from.width
-	local share = 1 / (wide * high)
-	local first, last = math.max(0, into.left - from.left), math.min(width, into.left + across * wide - from.left) - 1
-	for y = math.max(from.top, into.top), math.min(from.top + from.height, into.top + into.height * high) - 1 do
+	local share = 1 / (blockWidth * blockHeight)
+	local first, last =
+		math.max(0, into.left - from.left), math.min(width, into.left + across * blockWidth - from.left) - 1
+	for y = math.max(from.top, into.top), math.min(from.top + from.height, into.top + into.height * blockHeight) - 1 do
 		rest()
-		local start = (y - into.top) // high * across + 1
+		local start = (y - into.top) // blockHeight * across + 1
 		local at = (y - from.top) * width
 		local past = from.left - into.left
 		for x = first, last do
 			local alpha = buffer.readu8(picture, (at + x) * 4 + 3)
 			if alpha > 0 then
-				local block = start + (x + past) // wide
-				values[block] += (if solid then math.min(alpha * SOLID, 255) else alpha) * share
+				local block = start + (x + past) // blockWidth
+				values[block] += (if solid then math.min(alpha * SOLID_GAIN, 255) else alpha) * share
 			end
 		end
 	end
 end
 
---- Sets what each pixel has of every colour, times how opaque it is.
 local function setColors(into: Plane, from: Layer, linear: boolean, rest: () -> ())
 	local values, picture, width = into.values, from.pixels, from.width
-	local lights = pixels.LIGHTS
+	local lights = pixels.LINEAR_OF_BYTE
 	local first, last = math.max(from.left, into.left), math.min(from.left + width, into.left + into.width) - 1
 	for y = math.max(from.top, into.top), math.min(from.top + from.height, into.top + into.height) - 1 do
 		rest()
@@ -265,7 +245,6 @@ local function setColors(into: Plane, from: Layer, linear: boolean, rest: () -> 
 	end
 end
 
---- Writes a row of pixels from how opaque each is, and what it has of every colour. `sole` is the colour when there's one.
 local function write(
 	picture: buffer,
 	at: number,
@@ -275,7 +254,7 @@ local function write(
 	sole: number,
 	linear: boolean
 )
-	local values, fine = pixels.VALUES, pixels.FINE
+	local values, fine = pixels.BYTE_OF_LINEAR, pixels.LINEAR_STEPS
 	for index = 1, count do
 		local alpha = alphas[index]
 		if alpha >= 0.5 then
@@ -283,7 +262,6 @@ local function write(
 			if colors then
 				local parts = colors[index] / alpha
 				local red, green, blue = parts.x, parts.y, parts.z
-				-- Adding up leaves a little less than nothing, or more than all.
 				if linear then
 					red = buffer.readu8(values, math.clamp((red * fine + 0.5) // 1, 0, fine))
 					green = buffer.readu8(values, math.clamp((green * fine + 0.5) // 1, 0, fine))
@@ -301,15 +279,18 @@ local function write(
 	end
 end
 
---- Gives each value of some lines the most there is up to `far` beside it, or the least when that's below 0. What were lines
---- are columns then, and the other way round.
-local function widen(values: Values, zero: any, lines: number, count: number, far: number, rest: () -> ()): Values
+local function widenAndTranspose(
+	values: Values,
+	zero: any,
+	lines: number,
+	count: number,
+	far: number,
+	rest: () -> ()
+): Values
 	local kind: any = if zero == 0 then math else vector
 	local pick: (any, any) -> any = if far > 0 then kind.max else kind.min
 	local whole = math.min(math.floor(math.abs(far)), count)
 	local part = if whole < count then math.abs(far) - whole else 0
-	-- In stretches as long as it looks, each value has the most of those before it there, and of those after. Wherever it
-	-- looks, it's in two of them.
 	local stretch, pad = 2 * whole + 1, whole + 1
 	local all = count + 2 * pad
 	local line: Values = table.create(all, zero)
@@ -357,60 +338,54 @@ local function widen(values: Values, zero: any, lines: number, count: number, fa
 	return new
 end
 
---- How far to look for what comes onto a pixel, when it's spread and then blurred.
-local function farFor(wider: number, higher: number, across: number, down: number): number
-	return math.ceil(math.max(math.abs(wider), math.abs(higher))) + reach(math.max(across, down))
+local function farFor(spreadX: number, spreadY: number, blurX: number, blurY: number): number
+	return math.ceil(math.max(math.abs(spreadX), math.abs(spreadY))) + reach(math.max(blurX, blurY))
 end
 
---- Has it go further on each side, or less far. All of it is in values and not in pixels.
 local function widenPlane(plane: Plane, across: number, down: number, rest: () -> ())
 	if across == 0 and down == 0 then
 		return
 	end
-	local turned = widen(plane.values, plane.zero, plane.height, plane.width, across, rest)
-	plane.values = widen(turned, plane.zero, plane.width, plane.height, down, rest)
+	local turned = widenAndTranspose(plane.values, plane.zero, plane.height, plane.width, across, rest)
+	plane.values = widenAndTranspose(turned, plane.zero, plane.width, plane.height, down, rest)
 end
 
---[=[
-	Fills a layer with another, which was drawn so many times less wide and high, after that was spread and blurred. How far
-	is in the pixels of that other one.
-]=]
 local function soften(
 	onto: Layer,
 	from: Layer,
-	wide: number,
-	high: number,
-	wider: number,
-	higher: number,
-	across: number,
-	down: number,
+	blockWidth: number,
+	blockHeight: number,
+	spreadX: number,
+	spreadY: number,
+	blurX: number,
+	blurY: number,
 	linear: boolean,
 	rest: () -> ()
 )
 	local picture, left, width = onto.pixels, onto.left, onto.width
-	local fromX, fromY = left // wide, onto.top // high
+	local fromX, fromY = left // blockWidth, onto.top // blockHeight
 	local small = {
 		pixels = picture,
 		left = fromX,
 		top = fromY,
-		width = math.ceil((left + width) / wide) - fromX,
-		height = math.ceil((onto.top + onto.height) / high) - fromY,
+		width = math.ceil((left + width) / blockWidth) - fromX,
+		height = math.ceil((onto.top + onto.height) / blockHeight) - fromY,
 	}
 	local function blurred(plane: Plane): Plane
-		widenPlane(plane, wider, higher, rest)
-		plane.wide, plane.high = wide, high
-		plane.left *= wide
-		plane.top *= high
-		blurPlane(plane, across, down, 0, 0, rest)
+		widenPlane(plane, spreadX, spreadY, rest)
+		plane.blockWidth, plane.blockHeight = blockWidth, blockHeight
+		plane.left *= blockWidth
+		plane.top *= blockHeight
+		blurPlane(plane, blurX, blurY, 0, 0, rest)
 		return plane
 	end
 	local sole = soleColor(from, rest)
-	local alphas = planeFor(from, small, 1, 1, wider, higher, across, down, 0)
+	local alphas = planeFor(from, small, 1, 1, spreadX, spreadY, blurX, blurY, 0)
 	addAlphas(alphas, from, false, rest)
 	blurred(alphas)
 	local colors: Plane? = nil
 	if not sole then
-		local new = planeFor(from, small, 1, 1, wider, higher, across, down, vector.zero)
+		local new = planeFor(from, small, 1, 1, spreadX, spreadY, blurX, blurY, vector.zero)
 		setColors(new, from, linear, rest)
 		colors = blurred(new)
 	end
@@ -427,12 +402,11 @@ local function soften(
 	end
 end
 
---[=[ Lays the shadow of one layer over another. ]=]
 local function cast(onto: Layer, from: Layer, shadow: Cast, rest: () -> ())
 	local inner, solid, knockout = shadow.inner, shadow.solid, shadow.knockout
 	local color, opacity = shadow.color, shadow.opacity / 255
-	local wider, higher, across, down = shadow.wider, shadow.higher, shadow.across, shadow.down
-	local wide, high = blockFor(across), blockFor(down)
+	local spreadX, spreadY, blurX, blurY = shadow.spreadX, shadow.spreadY, shadow.blurX, shadow.blurY
+	local blockWidth, blockHeight = blockFor(blurX), blockFor(blurY)
 	local movedX, movedY = math.floor(shadow.x), math.floor(shadow.y)
 	local moved = {
 		pixels = from.pixels,
@@ -441,10 +415,17 @@ local function cast(onto: Layer, from: Layer, shadow: Cast, rest: () -> ())
 		width = from.width,
 		height = from.height,
 	}
-	local alphas = planeFor(moved, onto, wide, high, wider, higher, across, down, 0)
+	local alphas = planeFor(moved, onto, blockWidth, blockHeight, spreadX, spreadY, blurX, blurY, 0)
 	addAlphas(alphas, moved, solid, rest)
-	widenPlane(alphas, wider / wide, higher / high, rest)
-	blurPlane(alphas, across / wide, down / high, (shadow.x - movedX) / wide, (shadow.y - movedY) / high, rest)
+	widenPlane(alphas, spreadX / blockWidth, spreadY / blockHeight, rest)
+	blurPlane(
+		alphas,
+		blurX / blockWidth,
+		blurY / blockHeight,
+		(shadow.x - movedX) / blockWidth,
+		(shadow.y - movedY) / blockHeight,
+		rest
+	)
 
 	local width = onto.width
 	local line, mixed = table.create(width, 0), {}
@@ -465,7 +446,7 @@ local function cast(onto: Layer, from: Layer, shadow: Cast, rest: () -> ())
 						or column >= from.width
 					then 0
 					else buffer.readu8(from.pixels, (own + x - 1) * 4 + 3)
-				under = if solid then math.min(under * SOLID, 255) else under
+				under = if solid then math.min(under * SOLID_GAIN, 255) else under
 				alpha = if inner then under - alpha else alpha * (1 - under / 255)
 			end
 			if alpha >= 0.5 then

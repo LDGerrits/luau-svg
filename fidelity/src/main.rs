@@ -1,18 +1,12 @@
-//! Compiles every .svg in a folder, has the runtime draw it, and compares that with resvg's picture of the file:
-//! `cargo run -p fidelity -- [folder] [--size pixels]`. What differs is put side by side in build/fidelity.
-
 use resvg::{tiny_skia, usvg};
 use std::path::{Path, PathBuf};
 use std::{env, error::Error, fs, process};
 
-/// Of the 255 that a colour goes up to: two renderers never differ more than this inside the same shape or along its edge.
 const OTHER: u8 = 40;
-/// More pixels than this being off, for each hundred along the side, mean that it's another picture.
 const WRONG: f32 = 6.0;
 /// resvg is a little off itself where edges meet within a pixel, and this many times larger it isn't. But then it has no
 /// rim of what lies right under something else either, as every renderer does. So a pixel may be like either.
 const FINER: u32 = 8;
-/// How many of those that differ the sheet shows.
 const SHOWN: usize = 24;
 
 struct Compared {
@@ -34,9 +28,7 @@ fn svgs_in(folder: &Path, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Drawn `finer` times larger and averaged.
 fn theirs(source: &str, size: (u32, u32), finer: u32) -> Result<tiny_skia::Pixmap, Box<dyn Error>> {
-    // What the runtime is told that `currentColor` is, whatever colour the file shows itself in.
     let options = usvg::Options {
         style_sheet: Some("svg { color: #000 !important }".to_owned()),
         ..usvg::Options::default()
@@ -75,7 +67,6 @@ fn premultiplied(mut pixels: Vec<u8>, size: (u32, u32)) -> Option<tiny_skia::Pix
     tiny_skia::Pixmap::from_vec(pixels, tiny_skia::IntSize::from_wh(size.0, size.1)?)
 }
 
-/// Whether a pixel is well outside of everything that the other picture has right around it.
 fn is_strange(one: &tiny_skia::Pixmap, other: &tiny_skia::Pixmap, x: u32, y: u32) -> bool {
     let (width, height) = (one.width(), one.height());
     let at = |x: u32, y: u32| ((y * width + x) * 4) as usize;

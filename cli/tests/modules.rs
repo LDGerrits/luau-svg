@@ -9,7 +9,6 @@ fn drawing(inside: &str) -> Drawing {
     compile(&svg, &Options::default()).unwrap()
 }
 
-/// What a module has after its types.
 fn written(drawings: &[(&str, &str)]) -> String {
     let drawings: Vec<(String, Drawing)> = (drawings.iter())
         .map(|(name, inside)| ((*name).to_owned(), drawing(inside)))

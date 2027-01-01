@@ -1,5 +1,3 @@
-//! From what usvg reads to what the runtime draws.
-
 use usvg::filtra_types::{ColorInterpolation as ColorInterpolationFilters, Primitive};
 use usvg::{ColorInterpolation, PaintOrder};
 
@@ -11,22 +9,25 @@ use crate::turning::turned;
 const WHITE: Color = Color::Rgb([255; 3]);
 const OPACITY_DECIMALS: i32 = 3;
 const OFFSET_DECIMALS: i32 = 4;
-/// More would be finer than the coordinates they are for.
 const MATRIX_DIGITS: i32 = 6;
 
 pub struct Converted {
     pub drawing: Drawing,
     pub problems: Vec<String>,
-    /// Every colour, in the order in which it was met.
     pub colors: Vec<usvg::Color>,
 }
 
-/// `others` are the colours from the same file with another `currentColor`: where they differ, that's what it is.
-/// `filters` are the ids of its `<filter>`s, if it has filter functions too.
-pub fn convert(tree: &usvg::Tree, others: &[usvg::Color], filters: Option<&[String]>) -> Converted {
-    let (width, height) = (plain(tree.size().width()), plain(tree.size().height()));
+pub fn convert(
+    tree: &usvg::Tree,
+    second_colors: &[usvg::Color],
+    filters: Option<&[String]>,
+) -> Converted {
+    let (width, height) = (
+        shortest(tree.size().width()),
+        shortest(tree.size().height()),
+    );
     let mut converter = Converter {
-        others,
+        second_colors,
         filters,
         size: width.max(height),
         view: Area {
@@ -50,13 +51,12 @@ pub fn convert(tree: &usvg::Tree, others: &[usvg::Color], filters: Option<&[Stri
     }
 }
 
-/// The number that someone wrote, without what gets added to it when it goes from 32 to 64 bits.
-fn plain(number: f32) -> f64 {
+fn shortest(number: f32) -> f64 {
     number.to_string().parse().unwrap_or(number.into())
 }
 
 struct Converter<'a> {
-    others: &'a [usvg::Color],
+    second_colors: &'a [usvg::Color],
     filters: Option<&'a [String]>,
     size: f64,
     view: Area,
@@ -64,7 +64,6 @@ struct Converter<'a> {
     colors: Vec<usvg::Color>,
 }
 
-/// A fill or a stroke, and how opaque it is.
 type Painted = (Paint, f64);
 
 impl Converter<'_> {
@@ -93,7 +92,7 @@ impl Converter<'_> {
         if group.blend_mode() != usvg::BlendMode::Normal {
             self.stop("blending (mix-blend-mode) can't be drawn");
         }
-        let matrix = matrix.then(group.transform());
+        let matrix = matrix.after(group.transform());
         let id = if group.id().is_empty() {
             id
         } else {
@@ -114,7 +113,6 @@ impl Converter<'_> {
         faded(nodes, group.opacity().get().into())
     }
 
-    /// What's in a group, with its filters over it.
     fn filtered(&mut self, group: &usvg::Group, matrix: Matrix, id: &str) -> Vec<Node> {
         if (group.filters().iter()).any(|filter| effects::is_askew(filter, matrix)) {
             return self.turned(group, matrix, id);
@@ -129,11 +127,10 @@ impl Converter<'_> {
         all.nodes
     }
 
-    /// The same for a filter that goes askew: all of it is upright, in a group that turns it.
     fn turned(&mut self, group: &usvg::Group, matrix: Matrix, id: &str) -> Vec<Node> {
-        let scale = matrix.scale();
+        let scale = matrix.most_stretch();
         let upright = Matrix([scale, 0.0, 0.0, scale, 0.0, 0.0]);
-        let Some(turn) = upright.inverse().map(|back| matrix.then(back)) else {
+        let Some(turn) = upright.inverse().map(|back| matrix.after(back)) else {
             return Vec::new();
         };
         let Some(back) = turn.inverse() else {
@@ -180,11 +177,11 @@ impl Converter<'_> {
         match effects::filtered(all, filter, &place, &mut color) {
             Ok(_) if is_empty => nothing,
             Ok(all) => {
-                let seen = all.area.both(self.view.through(back));
+                let seen = all.area.intersection(self.view.through(back));
                 match region {
                     Some(region) if !region.covers(seen, self.slack(matrix)) => Filtered {
-                        nodes: behind(all.nodes, vec![place.edge], MaskType::Alpha),
-                        area: all.area.both(region),
+                        nodes: masked(all.nodes, vec![place.edge], MaskType::Alpha),
+                        area: all.area.intersection(region),
                     },
                     _ => all,
                 }
@@ -217,7 +214,6 @@ impl Converter<'_> {
             })
     }
 
-    /// How far a group goes with its filters, in its own coordinates.
     fn reach(&self, group: &usvg::Group) -> Option<Area> {
         group
             .filters()
@@ -231,7 +227,6 @@ impl Converter<'_> {
             })
     }
 
-    /// What's in a group, with what the filters in it add, and without what its own do.
     fn content(&self, group: &usvg::Group) -> Option<Area> {
         let areas = group.children().iter().filter_map(|child| match child {
             usvg::Node::Group(group) => {
@@ -240,14 +235,14 @@ impl Converter<'_> {
                     && group.filters().is_empty()
                 {
                     let own = Area::from(clip.root().stroke_bounding_box()?);
-                    area = area.both(own.through(clip.transform().into()));
+                    area = area.intersection(own.through(clip.transform().into()));
                 }
                 let is_there = area.left <= area.right && area.top <= area.bottom;
                 is_there.then(|| area.through(group.transform().into()))
             }
             other => other.stroke_bounding_box().map(Area::from),
         });
-        areas.reduce(Area::and)
+        areas.reduce(Area::union)
     }
 
     fn rectangle(&self, rect: usvg::Rect, matrix: Matrix) -> Node {
@@ -264,15 +259,13 @@ impl Converter<'_> {
         })
     }
 
-    /// Where a group may show, in its own coordinates.
     fn seen(&self, group: &usvg::Group, matrix: Matrix) -> Option<Area> {
         let all = self.reach(group)?;
-        Some(all.both(self.view.through(matrix.inverse()?)))
+        Some(all.intersection(self.view.through(matrix.inverse()?)))
     }
 
-    /// A ten-thousandth of the picture, in the coordinates that `matrix` is for.
     fn slack(&self, matrix: Matrix) -> f64 {
-        self.size / 10_000.0 / matrix.scale()
+        self.size / 10_000.0 / matrix.most_stretch()
     }
 
     fn clipped(
@@ -291,14 +284,14 @@ impl Converter<'_> {
         if !cuts {
             return nodes;
         }
-        let mut shapes = self.nodes(clip.root(), matrix.then(clip.transform()), "");
+        let mut shapes = self.nodes(clip.root(), matrix.after(clip.transform()), "");
         each_shape(&mut shapes, &mut |shape| {
             shape.fill = Some(Paint::Color(WHITE));
             // A browser cuts smoothly, whatever `shape-rendering` says.
             shape.crisp = false;
             shape.id = None;
         });
-        behind(nodes, shapes, MaskType::Alpha)
+        masked(nodes, shapes, MaskType::Alpha)
     }
 
     fn masked(
@@ -329,12 +322,12 @@ impl Converter<'_> {
         let rect = Area::from(mask.rect().to_rect());
         if self
             .content(mask.root())
-            .is_some_and(|content| !rect.covers(content.both(seen), self.slack(matrix)))
+            .is_some_and(|content| !rect.covers(content.intersection(seen), self.slack(matrix)))
         {
             let edge = self.rectangle(mask.rect().to_rect(), matrix);
-            shapes = behind(shapes, vec![edge], MaskType::Alpha);
+            shapes = masked(shapes, vec![edge], MaskType::Alpha);
         }
-        behind(nodes, shapes, kind)
+        masked(nodes, shapes, kind)
     }
 
     fn path(&mut self, path: &usvg::Path, matrix: Matrix, id: &str) -> Vec<Node> {
@@ -342,7 +335,6 @@ impl Converter<'_> {
             return Vec::new();
         }
         let id = if path.id().is_empty() { id } else { path.id() };
-        // What a stroke looks like depends on the way it's stretched, so then the path keeps its own coordinates.
         let stretched =
             (path.stroke().is_some() && matrix.even_scale().is_none()).then_some(matrix);
         let is_line_first = path.paint_order() == PaintOrder::StrokeAndFill;
@@ -398,24 +390,22 @@ impl Converter<'_> {
         shapes.map(Node::Shape).collect()
     }
 
-    /// Nothing when it paints nothing. `size` is that of the picture in the coordinates that `matrix` leads to.
     fn paint(&mut self, paint: &usvg::Paint, matrix: Matrix, size: f64) -> Option<Painted> {
         match paint {
             usvg::Paint::Color(color) => Some((Paint::Color(self.color(*color)), 1.0)),
             usvg::Paint::LinearGradient(gradient) => {
                 let (stops, linear) = self.stops(gradient);
-                let matrix = matrix.then(gradient.transform());
+                let matrix = matrix.after(gradient.transform());
                 let [x1, y1, x2, y2] =
                     [gradient.x1(), gradient.y1(), gradient.x2(), gradient.y2()].map(f64::from);
                 let (x, y) = (x2 - x1, y2 - y1);
                 let length = x * x + y * y;
-                let size_of = matrix.determinant();
-                if length == 0.0 || size_of == 0.0 {
+                let determinant = matrix.determinant();
+                if length == 0.0 || determinant == 0.0 {
                     return only_last(&stops);
                 }
-                // Stretching turns the lines of one colour, and the way from one end to the other stays square on them.
                 let [a, b, c, d, ..] = matrix.0;
-                let (x, y) = ((d * x - b * y) / size_of, (a * y - c * x) / size_of);
+                let (x, y) = ((d * x - b * y) / determinant, (a * y - c * x) / determinant);
                 let back = length / (x * x + y * y);
                 let (x1, y1) = matrix.at(x1, y1);
                 let [x1, y1, x2, y2] = [x1, y1, x1 + x * back, y1 + y * back]
@@ -439,14 +429,18 @@ impl Converter<'_> {
             }
             usvg::Paint::RadialGradient(gradient) => {
                 let (stops, linear) = self.stops(gradient);
-                let matrix = matrix.then(gradient.transform());
+                let matrix = matrix.after(gradient.transform());
                 if matrix.determinant() == 0.0 {
                     return only_last(&stops);
                 }
                 let even = matrix.even_scale();
                 let (inner, scale, decimals) = match even {
                     Some(scale) => (matrix, scale, decimals_for(size) + 1),
-                    None => (Matrix::SAME, 1.0, decimals_for(size / matrix.scale()) + 1),
+                    None => (
+                        Matrix::SAME,
+                        1.0,
+                        decimals_for(size / matrix.most_stretch()) + 1,
+                    ),
                 };
                 let place = |x: f32, y: f32| {
                     let (x, y) = inner.at(x.into(), y.into());
@@ -482,7 +476,6 @@ impl Converter<'_> {
         }
     }
 
-    /// With whether it matters that they're mixed in linear RGB.
     fn stops(&mut self, gradient: &usvg::BaseGradient) -> (Vec<Stop>, bool) {
         let stops: Vec<Stop> = gradient
             .stops()
@@ -499,7 +492,7 @@ impl Converter<'_> {
     }
 
     fn color(&mut self, color: usvg::Color) -> Color {
-        let other = self.others.get(self.colors.len());
+        let other = self.second_colors.get(self.colors.len());
         self.colors.push(color);
         match other {
             Some(other) if *other != color => Color::Current,
@@ -512,7 +505,6 @@ impl Converter<'_> {
     }
 }
 
-/// Which coordinates a shape is written in, and how large the picture is in those.
 struct Place {
     matrix: Matrix,
     transform: Option<Transform>,
@@ -520,13 +512,12 @@ struct Place {
 }
 
 impl Place {
-    /// `own` is for a path that keeps its own coordinates.
     fn new(matrix: Matrix, own: Option<Matrix>, size: f64) -> Place {
         match own {
             Some(own) => Place {
                 matrix: Matrix::SAME,
                 transform: Some(short(own, size)),
-                size: size / own.scale(),
+                size: size / own.most_stretch(),
             },
             None => Place {
                 matrix,
@@ -600,7 +591,6 @@ fn short(matrix: Matrix, size: f64) -> Transform {
     numbers
 }
 
-/// How many shapes are in a group.
 fn count(group: &usvg::Group) -> usize {
     let counts = group.children().iter().map(|child| match child {
         usvg::Node::Group(group) => count(group),
@@ -610,7 +600,6 @@ fn count(group: &usvg::Group) -> usize {
     counts.sum()
 }
 
-/// The area of a clip that is one upright rectangle.
 fn only_rectangle(group: &usvg::Group, matrix: Matrix) -> Option<Area> {
     let [child] = group.children() else {
         return None;
@@ -618,14 +607,13 @@ fn only_rectangle(group: &usvg::Group, matrix: Matrix) -> Option<Area> {
     match child {
         usvg::Node::Path(path) => rectangle(path.data(), matrix),
         usvg::Node::Group(group) if group.clip_path().is_none() => {
-            only_rectangle(group, matrix.then(group.transform()))
+            only_rectangle(group, matrix.after(group.transform()))
         }
         _ => None,
     }
 }
 
-/// These, where the shapes of a mask are.
-pub(crate) fn behind(mut nodes: Vec<Node>, shapes: Vec<Node>, kind: MaskType) -> Vec<Node> {
+pub(crate) fn masked(mut nodes: Vec<Node>, shapes: Vec<Node>, kind: MaskType) -> Vec<Node> {
     if nodes.is_empty() || shapes.is_empty() {
         return Vec::new();
     }

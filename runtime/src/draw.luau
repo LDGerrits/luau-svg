@@ -1,7 +1,6 @@
 --!strict
 --!native
 --!optimize 2
--- Draws a drawing into a buffer.
 local blur = require("./blur")
 local coverage = require("./coverage")
 local path = require("./path")
@@ -15,9 +14,7 @@ type Look = types.Look
 type Node = types.Node
 type Transform = types.Transform
 
---- How many pixels a straight line may stay from the curve it stands for.
 local TOLERANCE = 0.05
---- From this on, something is stretched as much one way as the other.
 local EVEN = 0.999
 local WHITE = Color3.new(1, 1, 1)
 
@@ -36,17 +33,14 @@ local function times(one: Transform, other: Transform?): Transform
 	}
 end
 
---- `faint` is for a line with hard edges that's thinner than a pixel: it's a whole one, and as much fainter. When it's only
---- that thin one way, it can't have hard edges (`isSmooth`).
 type Corners = {
 	tolerance: number,
 	contours: { path.Contour },
 	line: { { number } },
-	faint: number,
+	lineOpacity: number,
 	isSmooth: boolean,
 }
 
---- The pixels that something is on: left, top, right and bottom. It's on none when right isn't past left.
 type Area = { number }
 
 local function both(one: Area, other: Area): Area
@@ -64,12 +58,10 @@ end
 
 local function nothing() end
 
---- How many pixels something goes that's moved this far.
 local function along(placed: Transform, x: number, y: number): (number, number)
 	return placed[1] * x + placed[3] * y, placed[2] * x + placed[4] * y
 end
 
---- How much a size is across and down.
 local function sidesOf(size: types.Size?): (number, number)
 	if type(size) == "number" then
 		return size, size
@@ -79,7 +71,6 @@ local function sidesOf(size: types.Size?): (number, number)
 	return 0, 0
 end
 
---- How many pixels a blur goes, across and down.
 local function blurred(placed: Transform, blurSize: types.Size?): (number, number)
 	local a, b, c, d = placed[1], placed[2], placed[3], placed[4]
 	local across, down = sidesOf(blurSize)
@@ -87,17 +78,14 @@ local function blurred(placed: Transform, blurSize: types.Size?): (number, numbe
 	return math.sqrt((a * across) ^ 2 + (c * down) ^ 2), math.sqrt((b * across) ^ 2 + (d * down) ^ 2)
 end
 
---- How many pixels a spread goes, across and down.
 local function widened(placed: Transform, size: types.Size?): (number, number)
 	local across, down = sidesOf(size)
 	return math.abs(placed[1]) * across + math.abs(placed[3]) * down,
 		math.abs(placed[2]) * across + math.abs(placed[4]) * down
 end
 
---- How far from upright something may be without anyone seeing it.
 local UPRIGHT = 1e-3
 
---- Whether a blur and a spread still go straight across and down.
 local function isUpright(placed: Transform, blurSize: types.Size?, size: types.Size?): boolean
 	local a, b, c, d = placed[1], placed[2], placed[3], placed[4]
 	local across, down = sidesOf(blurSize)
@@ -148,10 +136,6 @@ local function colorsOf(all: { Node }, colorOf: (types.Shape?, types.Color) -> C
 	return first or WHITE, isSole
 end
 
---[=[
-	Draws it this many pixels wide and high. A `plain` one comes out white, to be coloured by whoever shows it. `pause` is
-	called all the way through, and may wait for the next frame.
-]=]
 local function draw(
 	drawing: types.Drawing,
 	look: Look,
@@ -173,7 +157,6 @@ local function draw(
 		return other or if typeof(color) == "Color3" then color else own
 	end
 
-	--- The loops of a path's line.
 	local function loopsOf(
 		node: types.Shape,
 		contours: { path.Contour },
@@ -204,7 +187,6 @@ local function draw(
 		return loops
 	end
 
-	--- Everything within `reach` pixels of some loops, in one colour.
 	local function halo(brush: pixels.Brush, loops: { { number } }, evenOdd: boolean, placed: Transform, reach: number)
 		local a, b, c, d, e, f = placed[1], placed[2], placed[3], placed[4], placed[5], placed[6]
 		local pen: stroke.Pen = { width = reach * 2, cap = "round", join = "round", miterLimit = 1 }
@@ -259,7 +241,6 @@ local function draw(
 		end)
 	end
 
-	--- `scale` is the furthest that it stretches anything, and `least` the least far.
 	local function cornersOf(node: types.Shape, scale: number, least: number): Corners
 		local tolerance = TOLERANCE / scale
 		local known = corners[node]
@@ -268,10 +249,10 @@ local function draw(
 		end
 		rest()
 		local contours = path.read(node.d, tolerance, rest)
-		local wide, faint, isSmooth = strokeWidth or node.strokeWidth or 1, 1, not isCrisp(node)
+		local wide, lineOpacity, isSmooth = strokeWidth or node.strokeWidth or 1, 1, not isCrisp(node)
 		if isCrisp(node) and wide * least < 1 then
 			if least > EVEN * scale then
-				faint = math.max(wide * scale, 0)
+				lineOpacity = math.max(wide * scale, 0)
 				wide = 1 / scale
 			else
 				isSmooth = true
@@ -281,21 +262,19 @@ local function draw(
 			tolerance = tolerance,
 			contours = contours,
 			line = if node.stroke then loopsOf(node, contours, tolerance, wide) else {},
-			faint = faint,
+			lineOpacity = lineOpacity,
 			isSmooth = isSmooth,
 		}
 		corners[node] = new
 		return new
 	end
 
-	--- Where a shape comes and the corners it has there, unless nothing of it shows.
 	local function find(node: types.Shape, placed: Transform): (Transform, Corners?)
 		local transform = times(placed, node.transform)
 		if (node.opacity or 1) <= 0 then
 			return transform, nil
 		end
 		local a, b, c, d = transform[1], transform[2], transform[3], transform[4]
-		-- The furthest it stretches anything.
 		local sum, difference = a * a + b * b + c * c + d * d, a * d - b * c
 		local scale = math.sqrt((sum + math.sqrt(math.max(0, sum * sum - 4 * difference * difference))) / 2)
 		return transform, if scale > 0 then cornersOf(node, scale, math.abs(difference) / scale) else nil
@@ -341,7 +320,7 @@ local function draw(
 			for _, loop in found.line do
 				coverage.add(cover, loop, a, b, c, d, e, f, not found.isSmooth)
 			end
-			opacity *= found.faint
+			opacity *= found.lineOpacity
 			paint(onto, false, pixels.brush(onto.pixels, onto.width, line, ownColorOf, opacity, transform))
 		end
 	end
@@ -351,7 +330,6 @@ local function draw(
 	type Effects = { shadows: { types.Shadow }, spread: types.Size?, blur: types.Size?, isNone: boolean }
 	local NONE: Effects = { shadows = {}, isNone = true }
 
-	--- What's done to a group as a whole. An outline goes round the shapes, as if there is nothing.
 	local function effectsOf(group: types.Group): Effects
 		local shadows = group.shadows or {}
 		local wider, higher = sidesOf(group.spread)
@@ -365,7 +343,6 @@ local function draw(
 		return { shadows = shadows, spread = group.spread, blur = group.blur, isNone = false }
 	end
 
-	--- How many pixels past its shapes the shadows of a group go, and how many past those its spread and its blur.
 	local function marginsOf(group: types.Group, placed: Transform): (number, number)
 		local effects = effectsOf(group)
 		local function past(spread: types.Size?, blurSize: types.Size?): number
@@ -434,7 +411,6 @@ local function draw(
 
 	local seenOf: (types.Group, Transform, Layer) -> Layer?
 
-	--- The same for one that's blurred or spread askew: it's drawn upright, and then turned.
 	local function turnedOf(group: types.Group, placed: Transform, seen: Layer): Layer
 		local a, b, c, d = placed[1], placed[2], placed[3], placed[4]
 		local size = a * d - b * c
@@ -469,7 +445,6 @@ local function draw(
 		return seen
 	end
 
-	--- What a group looks like by itself, as far as it's on this layer.
 	function seenOf(group: types.Group, placed: Transform, onto: Layer): Layer?
 		local around = { onto.left, onto.top, onto.left + onto.width, onto.top + onto.height }
 		local effects = effectsOf(group)
@@ -489,13 +464,11 @@ local function draw(
 		end
 		local outer = cover
 
-		-- A wide blur needs no sharp picture.
 		local across, down = blurred(placed, effects.blur)
 		local wide, high = blur.blockFor(across), blur.blockFor(down)
 		local small = times({ 1 / wide, 0, 0, 1 / high, 0, 0 }, placed)
 		local past, further = marginsOf(group, placed)
 		local isChanged = further > 0
-		--- The part of an area that can be seen on the layer when it goes this far after it.
 		local function near(area: Area, far: number): Layer
 			local fromX = math.floor(math.max(area[1], seen.left - far) / wide)
 			local fromY = math.floor(math.max(area[2], seen.top - far) / high)
@@ -523,10 +496,10 @@ local function draw(
 						opacity = math.clamp(shadow.opacity or 1, 0, 1),
 						x = x,
 						y = y,
-						wider = wider,
-						higher = higher,
-						across = softAcross,
-						down = softDown,
+						spreadX = wider,
+						spreadY = higher,
+						blurX = softAcross,
+						blurY = softDown,
 						inner = isInner,
 						solid = shadow.solid or false,
 						knockout = shadow.knockout or false,
@@ -555,7 +528,6 @@ local function draw(
 		return seen
 	end
 
-	--- `linear` is for the groups: each is drawn by itself then, and mixed with the rest in linear RGB.
 	function nodes(onto: Layer, all: { Node }, placed: Transform, isOutline: boolean, linear: boolean)
 		for _, node in all do
 			local group = node :: types.Group

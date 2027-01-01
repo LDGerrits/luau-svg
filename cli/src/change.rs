@@ -1,36 +1,27 @@
-//! What a filter does to colours. It's worked out for each colour that's there, so the runtime knows nothing of it.
-
 use std::borrow::Cow;
 
 use usvg::filtra_types::{ColorMatrix, TransferFunction};
 
-use crate::colors::{curved, straight};
+use crate::colors::{to_linear, to_srgb};
 use crate::drawing::*;
 
-/// How far off a mix may be, when its colours were changed before they were mixed and not after.
 const OFF_MIX: f64 = 0.03;
-/// The same between two stops of a gradient, which can have more stops.
 const OFF_STOPS: f64 = 0.004;
-/// How often the way between two stops is halved for that.
 const HALVINGS: u32 = 9;
 
-/// Red, green and blue, from 0 to 1.
 type Parts = [f64; 3];
 
 pub struct Change<'a> {
     how: How<'a>,
-    /// Whether it changes linear RGB.
     is_linear: bool,
 }
 
 enum How<'a> {
-    /// How much of red, green, blue and 1 is in each.
     Matrix([[f64; 4]; 3]),
     Curves([&'a TransferFunction; 3]),
 }
 
 impl<'a> Change<'a> {
-    /// Of something opaque.
     pub fn matrix(rows: &[f32; 20], is_linear: bool) -> Self {
         let row = |at: usize| {
             let [red, green, blue, alpha, more] = [0, 1, 2, 3, 4].map(|one| rows[at + one].into());
@@ -50,7 +41,6 @@ impl<'a> Change<'a> {
         }
     }
 
-    /// What every colour becomes, if that's the same one.
     pub fn only(&self) -> Option<[u8; 3]> {
         let is_flat = match &self.how {
             How::Matrix(rows) => rows.iter().all(|row| row[..3] == [0.0; 3]),
@@ -92,7 +82,7 @@ impl<'a> Change<'a> {
 
     fn of(&self, parts: Parts) -> Parts {
         let parts = if self.is_linear {
-            parts.map(straight)
+            parts.map(to_linear)
         } else {
             parts
         };
@@ -104,7 +94,7 @@ impl<'a> Change<'a> {
         }
         .map(|part| part.clamp(0.0, 1.0));
         if self.is_linear {
-            changed.map(curved)
+            changed.map(to_srgb)
         } else {
             changed
         }
@@ -119,7 +109,6 @@ impl<'a> Change<'a> {
         }
     }
 
-    /// Whether two colours can be changed before they're mixed, in linear RGB or not.
     pub fn allows_mix(&self, one: Color, other: Color, is_linear: bool) -> bool {
         let (Color::Rgb(one), Color::Rgb(other)) = (one, other) else {
             return true;
@@ -182,7 +171,6 @@ impl<'a> Change<'a> {
         Ok(())
     }
 
-    /// The stops that are needed between two, as what it does to a mix isn't always the mix of what it does to each.
     fn between(&self, from: &Stop, to: &Stop, is_linear: bool, left: u32, stops: &mut Vec<Stop>) {
         let (Color::Rgb(start), Color::Rgb(end)) = (from.color, to.color) else {
             return;
@@ -197,7 +185,6 @@ impl<'a> Change<'a> {
             return;
         }
         if left == 0 {
-            // It jumps here.
             let offset = f64::midpoint(from.offset, to.offset);
             stops.extend(
                 [(start, from.opacity), (end, to.opacity)].map(|(parts, opacity)| Stop {
@@ -224,7 +211,6 @@ impl<'a> Change<'a> {
     }
 }
 
-/// The numbers of a `<feColorMatrix>`. Nothing for one that makes its alpha from the colours.
 pub fn rows(matrix: &ColorMatrix) -> Option<Cow<'_, [f32; 20]>> {
     const GREY: Parts = [0.213, 0.715, 0.072];
     let (near, turned) = match matrix {
@@ -251,7 +237,6 @@ pub fn rows(matrix: &ColorMatrix) -> Option<Cow<'_, [f32; 20]>> {
     Some(Cow::Owned(rows))
 }
 
-/// How many times as opaque it makes something, if that's all it does.
 pub fn fading(alpha: &TransferFunction) -> Option<f32> {
     match alpha {
         TransferFunction::Identity => Some(1.0),
@@ -305,7 +290,7 @@ fn mixed(one: Parts, other: Parts, at: f64, is_linear: bool) -> Parts {
     [0, 1, 2].map(|part| {
         let (one, other) = (one[part], other[part]);
         if is_linear {
-            curved(straight(one) * (1.0 - at) + straight(other) * at)
+            to_srgb(to_linear(one) * (1.0 - at) + to_linear(other) * at)
         } else {
             one * (1.0 - at) + other * at
         }

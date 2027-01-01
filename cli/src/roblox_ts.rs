@@ -1,9 +1,6 @@
-//! Says for roblox-ts what's in a Luau module.
-
 use crate::Drawing;
 use crate::luau::{add, is_word, notice, quoted};
 
-/// The types of a Luau module with these drawings, which go in a .d.ts beside it.
 pub fn types(from: &str, drawings: &[(String, Drawing)]) -> String {
     let mut text = format!(
         "// {}\nimport type {{ Drawing }} from \"@rbxts/luau-svg\";\n\ndeclare const drawings: {{\n",

@@ -65,7 +65,6 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      # A draft: whoever releases it looks at it first.
       - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

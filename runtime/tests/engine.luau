@@ -1,11 +1,9 @@
--- What needs Roblox: labels, images and room for them. Runs offline in r-engine: mise run test:engine
 return function(Context)
 	local AssetService = game:GetService("AssetService")
 	local svg = require(game:GetService("ReplicatedStorage").svg)
 	local gui = Instance.new("ScreenGui")
 	gui.Parent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
 
-	-- Everything at once, but for what's about time.
 	svg.settings.budget = math.huge
 	local WORKERS = svg.settings.workers
 	local RED, BLUE = Color3.new(1, 0, 0), Color3.new(0, 0, 1)
@@ -25,7 +23,7 @@ return function(Context)
 		task.wait()
 		task.wait()
 	end
-	--- Does something with the image that a label shows. Nothing reads a fixed one, so that's made into one that changes.
+	--- Nothing reads a fixed one, so that's made into one that changes.
 	local function read<T>(label, use: (image: EditableImage) -> T): T
 		local content = label.ImageContent
 		local image = content.Object or AssetService:CreateEditableImageAsync(content)
@@ -401,7 +399,6 @@ return function(Context)
 			end
 			local _, problem = pcall(svg.pixels, dyed, Vector2.one)
 			assert(string.find(problem, 'not "red"', 1, true), problem)
-			-- What only shows while it's drawn is no error of whoever shows it, who may be drawing the whole UI.
 			shown:set({ width = 24, height = 24, shapes = { { d = "M0 0L4", fill = BLUE } } })
 			settle()
 			same(middle(label), "255 0 0 255")

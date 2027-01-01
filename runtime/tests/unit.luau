@@ -1,4 +1,3 @@
--- The parts that only work things out, run in Lune: lune run runtime/tests/unit
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local load = require("./load")
@@ -16,7 +15,6 @@ local function pictureOf(shapes, look, size, plain)
 	local long = size or 48
 	local pixels = draw.draw({ width = 24, height = 24, shapes = shapes }, look or {}, long, long, plain or false)
 	local picture = {}
-	--- The pixel in a column and a row, from 0.
 	function picture.parts(column, row)
 		local all = {}
 		for part = 0, 3 do
@@ -27,7 +25,6 @@ local function pictureOf(shapes, look, size, plain)
 	function picture.at(x, y)
 		return table.concat(picture.parts(math.floor(x / 24 * long), math.floor(y / 24 * long)), " ")
 	end
-	--- How much is covered, in steps of the drawing, squared.
 	function picture.area()
 		local sum = 0
 		for at = 3, buffer.len(pixels) - 1, 4 do
@@ -47,7 +44,6 @@ local BLUES = {
 	stops = { { offset = 0, stopColor = BLUE }, { offset = 1, stopColor = Color3.new(0, 0.5, 1) } },
 }
 
---- How much of everything is less than this, when it's spread as a Gaussian with a standard deviation of 1.
 local function below(x)
 	local part = 1 / (1 + 0.2316419 * math.abs(x))
 	local curve = math.exp(-x * x / 2) / math.sqrt(2 * math.pi)
@@ -193,7 +189,6 @@ local tests = {
 			end
 			return pictureOf(shapes, nil, 192)
 		end
-		-- Parts of a ring that meet at the top leave nothing open there, and neither do the dashes of one.
 		local parts = arcs({ 0, 120 }, { 120, 240 }, { 240, 360 })
 		local halves = {
 			d = paths.circle(12, 12, 8),
@@ -381,7 +376,6 @@ local tests = {
 			{ outline = { color = BLUE, width = 3 } },
 			60
 		)
-		-- 30 steps wide now: the square in the middle, and 3 on each side.
 		same(picture.at(1, 12), "0 0 255 255")
 		same(picture.at(12, 12), "255 0 0 255")
 		local dot = pictureOf(
@@ -501,7 +495,6 @@ local tests = {
 		near(filled(paths.pie(12, 12, 8, 0, 400)), math.pi * 64, 1)
 		near(lined(paths.arc(12, 12, 8, 90, 180)), math.pi * 8, 0.5)
 		same(lined(paths.arc(12, 12, 8, 30, 30)), 0)
-		-- A part that's added up comes just short of a whole.
 		for _, short in { 1e-13, 1e-6, 1e-4, 1e-3, 0.01, 0.1 } do
 			for _, from in { 0, 45, 100 } do
 				near(filled(paths.pie(12, 12, 8, from, from + 360 - short)), math.pi * 64, 1)
@@ -521,7 +514,6 @@ local tests = {
 					for at = 0, size - 1 do
 						local from = ((at + 0.5) * 24 / size - 12) / deviation
 						local alpha = picture.parts(at, size // 2)[4]
-						-- An edge within a pixel is as wide as that pixel.
 						if math.abs(from * deviation) > 24 / size then
 							near(alpha, 255 * (1 - below(from)), 4)
 						end
@@ -676,7 +668,6 @@ local tests = {
 			end
 			same(most, 102)
 		end
-		-- One that's only so thin one way is smooth.
 		local flat = {
 			d = "M1 20H5",
 			stroke = RED,
@@ -730,7 +721,6 @@ local tests = {
 			near(redOf(group, "sRGB"), 128, 10)
 			near(redOf(group, "linearRGB"), 188, 10)
 		end
-		-- Not with what lies under it, and not its shapes among themselves.
 		same(
 			pictureOf({ all(BLUE), { shapes = { half }, colorInterpolationFilters = "linearRGB", blur = 0.1 } }).parts(
 				24,

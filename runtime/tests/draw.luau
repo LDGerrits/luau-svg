@@ -1,5 +1,3 @@
--- Draws what the tool wrote: lune run runtime/tests/draw jobs.json, with a list of { module, width, height, out }, where
--- each module holds one drawing. Writes red, green, blue and alpha of each pixel, and prints how long all of it took.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")

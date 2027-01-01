@@ -151,14 +151,14 @@ export interface Look<Id extends string = string> {
 }
 
 export interface Shown {
-	/** Shows another drawing, or the same with another look. */
+	/** SetByShow another drawing, or the same with another look. */
 	set<Id extends string>(this: Shown, drawing: Drawing<Id>, look?: Look<NoInfer<Id>>, size?: number): void;
 	/** Gives back its room, and leaves the label empty. Destroying the label does this too. */
 	destroy(this: Shown): void;
 }
 
 /**
- * Shows a drawing in a label or a button, and keeps it sharp when that changes its size. It takes the place of what was
+ * SetByShow a drawing in a label or a button, and keeps it sharp when that changes its size. It takes the place of what was
  * shown there before, which stays until this one is ready.
  *
  * With a `size`, which is how many pixels long the picture is in the layout, it doesn't go by the size of the label. That's
@@ -191,11 +191,10 @@ interface OwnProps<Id extends string> extends Look<NoInfer<Id>> {
 	readonly size?: number | undefined;
 }
 
-/** What `show` sets by itself. */
-type Shows = "Image" | "ImageColor3" | "ImageContent" | "ScaleType" | "SliceCenter" | "SliceScale";
+type SetByShow = "Image" | "ImageColor3" | "ImageContent" | "ScaleType" | "SliceCenter" | "SliceScale";
 
 export type ReactSvgProps<Id extends string = string> = OwnProps<Id> &
-	Omit<React.InstanceProps<ImageLabel>, "ref" | Shows>;
+	Omit<React.InstanceProps<ImageLabel>, "ref" | SetByShow>;
 
 /**
  * A React component that shows a drawing in an ImageLabel, made with the React of the game. It takes the `drawing`, its
@@ -207,7 +206,7 @@ export function reactComponent(
 
 export type VideSvgProps<Id extends string = string> = {
 	readonly [K in keyof OwnProps<Id>]: OwnProps<Id>[K] | (() => OwnProps<Id>[K]);
-} & Omit<Vide.InstanceAttributes<ImageLabel>, Shows>;
+} & Omit<Vide.InstanceAttributes<ImageLabel>, SetByShow>;
 
 /** The same for Vide. Each of its properties can be a source, and the picture then follows that. */
 export function videComponent(

@@ -1,4 +1,3 @@
--- How long drawing takes, in r-engine. Without --native is how a phone runs it.
 return function(Context)
 	local draw = require(game:GetService("ReplicatedStorage").svg.draw)
 	local hex = Color3.fromHex

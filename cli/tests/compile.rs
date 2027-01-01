@@ -12,7 +12,6 @@ fn compiled(svg: &str) -> Result<Drawing, Error> {
     compile(svg, &Options::default())
 }
 
-/// The shapes of a drawing of 24 by 24 with this in it.
 fn nodes(inside: &str) -> Vec<Node> {
     compiled(&framed(inside)).unwrap().shapes
 }
@@ -44,7 +43,6 @@ fn only_group(inside: &str) -> Group {
     }
 }
 
-/// What's wrong with it, one a line.
 fn mistakes(svg: &str) -> String {
     compiled(svg).unwrap_err().to_string()
 }
@@ -112,7 +110,6 @@ fn what_usvg_leaves_out_of_css_is_refused() {
         ),
         (r#"<text style="white-space:pre">a  b</text>"#, "xml:space"),
         (r#"<text style="direction:rtl">a</text>"#, "direction: rtl"),
-        // Hidden where it stands, and shown from somewhere else.
         (
             r##"<g display="none"><path id="a" d="M0 0h1v1z"><animate/></path></g><use href="#a"/>"##,
             "can't move",
@@ -120,7 +117,6 @@ fn what_usvg_leaves_out_of_css_is_refused() {
     ] {
         refuses(inside, expected);
     }
-    // What an editor writes beside it changes nothing.
     only(
         r#"<path style="transform:none;direction:ltr;white-space:pre;text-transform:none" d="M0 0h1v1z"/>"#,
     );
@@ -237,22 +233,18 @@ mod paths {
             assert!(!shape.even_odd || rule == "evenodd");
             (shape.path, shape.even_odd)
         };
-        // Side by side, each its own way round: one turns.
         assert_eq!(
             path("nonzero", "M2 2H8V8H2ZM8 2V8H14V2Z"),
             ("M2 2H8V8H2ZM14 2V8H8V2Z".to_owned(), false)
         );
-        // A hole by the even-odd rule goes the other way round.
         assert_eq!(
             path("evenodd", "M2 2H14V14H2ZM5 5H11V11H5Z"),
             ("M2 2H14V14H2ZM5 11H11V5H5Z".to_owned(), false)
         );
-        // What lies in what's filled already does nothing.
         assert_eq!(
             path("nonzero", "M2 2H14V14H2ZM5 5H11V11H5Z"),
             ("M2 2H14V14H2Z".to_owned(), false)
         );
-        // These cross, so that turning one can't help.
         let crossing = "M2 2H10V10H2ZM6 6H14V14H6Z";
         assert_eq!(path("evenodd", crossing), (crossing.to_owned(), true));
         let hole_where_they_cross = "M2 2H10V10H2ZM6 6V14H14V6Z";
@@ -400,7 +392,6 @@ mod masks {
             ))
         };
         let large = r#"<path d="M-9-9h60v60z"/>"#;
-        // As large as the drawing, which cuts as well.
         assert!(matches!(
             clip(r#"width="24" height="24" fill="white""#, large)[0],
             Node::Shape(_)
@@ -599,8 +590,6 @@ mod gradients {
 
     #[test]
     fn keep_their_lines_when_they_are_skewed() {
-        // From corner to corner in a square, stretched to twice as wide: the lines of one colour no longer stand square
-        // on the diagonal.
         let paint = painted(
             &format!(r#"<linearGradient id="g" x2="1" y2="1">{STOPS}</linearGradient>"#),
             r#"<rect width="20" height="10" fill="url(#g)"/>"#,
@@ -1093,7 +1082,6 @@ mod filters {
         let shape = |filter: &str| {
             format!(r#"<path d="M2 2h4v4h-4z" fill="red" stroke="red" style="filter:{filter}"/>"#)
         };
-        // None of it is cut off, however far it goes.
         let cast = only_group(&shape("drop-shadow(9px 2px 3px blue)"));
         let expected = Shadow {
             x: 9.0,

@@ -17,8 +17,8 @@ export type Shown = {
 }
 
 local WHITE = Color3.new(1, 1, 1)
---- Seconds. A device without room for images has none until something gives it back.
-local PREPARES_FOR = 10
+--- A device without room for images has none until something gives it back.
+local PREPARE_SECONDS = 10
 --- As large as Roblox lets an image be.
 local LARGEST = 1024
 
@@ -28,7 +28,6 @@ local function rounded(size: number): number
 	return math.min(math.ceil(wanted / step) * step, LARGEST)
 end
 
---- With the room for an outline, and how much that is on both sides together.
 local function extent(drawing: Drawing, outline: types.Outline?): (number, number, number)
 	local room = if outline then outline.width * 2 else 0
 	return drawing.width + room, drawing.height + room, room
@@ -85,13 +84,10 @@ type Place = {
 	empty: () -> (),
 }
 
---- Each label that shows something. Weak, as its place has the label in it.
 local places: { [Instance]: Place } = setmetatable({}, { __mode = "kv" }) :: any
 
---- A picture on its way to a label.
 type Coming = {
 	isDropped: boolean,
-	--- While the label gets it. Whoever hears of that may change or destroy the label right then.
 	isPlacing: boolean,
 	tint: Color3?,
 	release: () -> (),
@@ -100,16 +96,12 @@ type Coming = {
 local function placeIn(label: ImageLabel | ImageButton): Place
 	local drawing: Drawing, size: number?, slice: Rect?
 	local how: Look, plain: boolean
-	--- Until the label has it.
 	local tint: Color3?
-	--- How long the picture is that it has, or that's coming.
 	local length = 0
-	--- Whether the label has yet to hear of this drawing and look.
 	local isNew = true
 	local isOver = false
 	local hasChanged = false
 	local coming: Coming? = nil
-	--- Lets go of the picture that the label shows.
 	local letGo = nothing
 
 	local function drop()
@@ -139,11 +131,9 @@ local function placeIn(label: ImageLabel | ImageButton): Place
 			return
 		end
 		local wanted = if isEmpty then 0 else rounded(asked)
-		-- One that shrinks keeps its picture for a while, as most grow back.
 		if not isNew and wanted <= length and wanted > length / 2 then
 			return
 		end
-		-- One that isn't there yet comes first, or a label that changes each frame would show nothing.
 		if coming and (coming.isPlacing or not isEmpty and not pictures.isThere(drawing, keyOf(how, wanted))) then
 			hasChanged = true
 			return
@@ -222,7 +212,6 @@ local function placeIn(label: ImageLabel | ImageButton): Place
 	end
 
 	local place = {} :: Place
-	--- What was given out last. Whoever still has an earlier one changes nothing with it.
 	local latest: Shown?
 	local resized = label:GetPropertyChangedSignal("AbsoluteSize"):Connect(update)
 	local destroying: RBXScriptConnection
@@ -332,7 +321,6 @@ local function prepareAsync(drawings: {}, size: number, look: Look?)
 				isThere = true
 				left -= 1
 			end
-			-- Only a fixed picture is kept while nothing shows it.
 			if not (content and content.Object) then
 				task.defer(function()
 					release()
@@ -340,7 +328,7 @@ local function prepareAsync(drawings: {}, size: number, look: Look?)
 			end
 		end)
 	end
-	local till = os.clock() + PREPARES_FOR
+	local till = os.clock() + PREPARE_SECONDS
 	while left > 0 and os.clock() < till do
 		task.wait()
 	end

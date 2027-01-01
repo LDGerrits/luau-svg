@@ -14,10 +14,8 @@ use usvg::roxmltree::{Document, Node, ParsingOptions};
 use crate::colors;
 use crate::compile::Problem;
 
-/// How a filter mixes its colours.
 const MIXING: &str = "color-interpolation-filters";
 
-/// What comes out as paths and groups.
 const DRAWN: &[&str] = &[
     "svg",
     "g",
@@ -46,7 +44,6 @@ const DRAWN: &[&str] = &[
     "textPath",
     "tref",
 ];
-/// What's in these isn't looked at: notes, and what is only a problem where something uses it.
 const SKIPPED: &[&str] = &[
     "title",
     "desc",
@@ -70,7 +67,7 @@ const CLIPPING: &[&str] = &[
     "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "use", "title",
     "desc", "metadata",
 ];
-/// CSS that changes the picture in a browser, and that usvg passes over. Of the <svg> itself, the size doesn't matter.
+/// CSS that changes the picture in a browser, and that usvg passes over.
 const ONLY_IN_CSS: &[&str] = &[
     "d",
     "x",
@@ -93,20 +90,15 @@ const ONLY_IN_CSS: &[&str] = &[
     "width",
     "height",
 ];
-/// At-rules that change nothing here: a font comes from the config.
 const HARMLESS_RULES: &[&str] = &["@font-face", "@charset", "@namespace"];
 
 const SVG: &str = "http://www.w3.org/2000/svg";
 const CURRENT: &str = "currentColor";
-/// Two values for `currentColor`. What differs between the picture with one and with the other is `currentColor`.
-pub const COLORS: [&str; 2] = ["#123456", "#fedcba"];
+pub const PROBES: [&str; 2] = ["#123456", "#fedcba"];
 
-/// An .svg that's ready for usvg.
 pub struct Source {
     pub text: String,
-    /// Where the first of `COLORS` stands in it, if it uses `currentColor`.
     pub color: Option<Range<usize>>,
-    /// The ids of its `<filter>`s, if it has filter functions too, such as `blur(2px)`.
     pub filters: Option<Vec<String>>,
 }
 
@@ -172,7 +164,6 @@ pub fn read(svg: &str) -> Result<Source, Vec<Problem>> {
     // A height and width other than those of the viewBox would stretch the picture.
     let mut edits: Vec<(Range<usize>, &str)> = sizes.into_iter().map(|size| (size, "")).collect();
     if svg.contains(CURRENT) {
-        // First and important, it comes before any other `color` of the <svg>.
         let (at, before, after) = match root.attribute_node("style") {
             Some(style) => (style.range_value().start, "color:", " !important;"),
             None => {
@@ -182,7 +173,7 @@ pub fn read(svg: &str) -> Result<Source, Vec<Problem>> {
                 (name + length, " style=\"color:", "\"")
             }
         };
-        edits.extend([before, COLORS[0], after].map(|text| (at..at, text)));
+        edits.extend([before, PROBES[0], after].map(|text| (at..at, text)));
     }
     edits.sort_by_key(|(range, _)| range.start);
 
@@ -190,7 +181,7 @@ pub fn read(svg: &str) -> Result<Source, Vec<Problem>> {
     let (mut from, mut color) = (0, None);
     for (range, new) in edits {
         text.push_str(&svg[from..range.start]);
-        if new == COLORS[0] {
+        if new == PROBES[0] {
             color = Some(text.len()..text.len() + new.len());
         }
         text.push_str(new);
@@ -272,7 +263,6 @@ fn is_hidden(node: Node) -> bool {
         })
 }
 
-/// Something that's as it would be without it.
 fn is_default(value: &str) -> bool {
     matches!(
         value,
@@ -283,10 +273,8 @@ fn is_default(value: &str) -> bool {
 struct Check<'a> {
     document: &'a Document<'a>,
     svg: &'a str,
-    /// The elements with each id.
     names: HashMap<&'a str, Vec<&'a str>>,
     has_text: bool,
-    /// Which only show with `white-space: pre`.
     has_wide_spaces: bool,
     has_functions: bool,
     problems: Vec<Problem>,
@@ -295,7 +283,6 @@ struct Check<'a> {
 impl<'a> Check<'a> {
     fn stop(&mut self, at: usize, what: impl Into<String>) {
         let what = what.into();
-        // The first tells enough.
         if self.problems.iter().all(|other| other.what != what) {
             let line = self.document.text_pos_at(at).row;
             self.problems.push(Problem::at(line, what));
@@ -339,7 +326,6 @@ impl<'a> Check<'a> {
         }
     }
 
-    /// Whether something else may show a part of it.
     fn is_used(&self, hidden: Node<'a, 'a>) -> bool {
         hidden
             .descendants()
@@ -353,7 +339,6 @@ impl<'a> Check<'a> {
             })
     }
 
-    /// The one thing about a filter that isn't asked of what usvg made of it.
     fn mixing(&mut self, node: Node<'a, 'a>) {
         let at = node.range().start;
         let style = node.attribute("style").unwrap_or_default();
@@ -553,7 +538,6 @@ impl<'a> Check<'a> {
                         );
                     }
                 }
-                // That says what's wrong with a link out of the file.
                 Err(_) if value.starts_with("url(") && !value.starts_with("url(#") => {
                     self.link("filter", value, &["filter"], at);
                 }
@@ -573,7 +557,6 @@ impl<'a> Check<'a> {
         );
     }
 
-    /// Something that has to lead to one of these kinds of elements.
     fn link(&mut self, name: &str, value: &str, kinds: &[&str], at: usize) {
         let Ok(FuncIRI(id)) = FuncIRI::from_str(value) else {
             let what = if value.starts_with("url(") {
@@ -631,7 +614,6 @@ impl<'a> Check<'a> {
                 } else {
                     stop
                 };
-                // Close enough, also when what's before it is written with entities.
                 let at = |offset: usize| (start + from + offset).min(text.range().end);
                 let rule = before.split_whitespace().next().unwrap_or_default();
                 if rule == "@keyframes" {
@@ -717,7 +699,6 @@ impl<'a> Check<'a> {
         }
     }
 
-    /// Where its size is written, when the viewBox says it as well.
     fn size(&mut self, root: Node<'a, 'a>) -> Vec<Range<usize>> {
         let start = root.range().start;
         let sides = ["width", "height"].map(|side| root.attribute_node(side));
@@ -745,7 +726,6 @@ fn nothing(id: &str) -> String {
     format!("there's nothing called \"{id}\" in it")
 }
 
-/// Where the block that opens at `start` closes.
 fn end_of_block(css: &str, start: usize) -> usize {
     let mut open = 0;
     for (at, letter) in css[start..].bytes().enumerate() {
@@ -759,7 +739,6 @@ fn end_of_block(css: &str, start: usize) -> usize {
     css.len()
 }
 
-/// With spaces where the comments were, so that everything stays where it is.
 fn without_notes(css: &str) -> Cow<'_, str> {
     let mut left = Cow::Borrowed(css);
     while let Some(start) = left.find("/*") {
@@ -772,7 +751,6 @@ fn without_notes(css: &str) -> Cow<'_, str> {
     left
 }
 
-/// How many declarations there should be in some CSS.
 fn pieces(css: &str) -> usize {
     let (mut count, mut is_empty, mut depth, mut quote) = (0, true, 0, None);
     for letter in css.chars() {

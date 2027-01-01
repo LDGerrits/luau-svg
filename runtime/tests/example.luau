@@ -1,4 +1,3 @@
--- Plays an example, and looks for its pictures. Runs offline in r-engine: mise run test:examples
 return function()
 	local player = game:GetService("Players").LocalPlayer
 	-- With a harness, r-engine starts none of the game's scripts, so this does.

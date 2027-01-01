@@ -1,5 +1,3 @@
-//! Fetches icons from the sets that Iconify has, and says in each file whose it is.
-
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::ErrorKind;
@@ -15,11 +13,9 @@ use crate::{Error, Options, compile};
 
 pub const API: &str = "https://api.iconify.design";
 const SETS: &str = "https://icon-sets.iconify.design";
-/// As many as are suggested for a name that isn't there.
 const MOST_NEAR: usize = 3;
 
-/// They ask for no more than that their text stays with the files.
-const FREE: &[&str] = &[
+const ONLY_NEED_THEIR_TEXT: &[&str] = &[
     "0BSD",
     "Apache-2.0",
     "BSD-2-Clause",
@@ -36,10 +32,8 @@ const PATIENCE_SECONDS: &str = "30";
 
 #[derive(Default)]
 pub struct Added {
-    /// From the root, each with whose it is.
     pub files: Vec<(String, String)>,
     pub mistakes: Vec<String>,
-    /// What a licence asks for.
     pub duties: Vec<String>,
 }
 
@@ -64,8 +58,6 @@ struct License {
     url: String,
 }
 
-/// Puts each icon, such as `lucide:heart`, in the folder as a file of its own. `folder` is from `root`, which is where
-/// the project is.
 pub fn add(api: &str, icons: &[String], root: &Path, folder: &str) -> Added {
     let mut added = Added::default();
     let mut sets: HashMap<&str, Set> = HashMap::new();
@@ -106,7 +98,6 @@ pub fn add(api: &str, icons: &[String], root: &Path, folder: &str) -> Added {
     added
 }
 
-/// Nothing else can be in an address or the name of a file.
 fn is_plain(part: &str) -> bool {
     let is_known =
         |letter: u8| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-';
@@ -123,7 +114,6 @@ fn set(api: &str, prefix: &str) -> Result<Set, String> {
         .ok_or_else(|| format!("there's no set called {prefix}. All of them are on {SETS}"))
 }
 
-/// All names of a set, by their kinds when it has those.
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Names {
@@ -160,10 +150,12 @@ fn unknown(api: &str, (prefix, name): (&str, &str), set: &Set) -> String {
     )
 }
 
-/// Whether it lacks a word, and how many letters are another.
-type Distance = (bool, usize);
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Distance {
+    lacks_a_word: bool,
+    letters: usize,
+}
 
-/// When that's near enough to be meant.
 fn distance(name: &str, other: &str) -> Option<Distance> {
     let mut row: Vec<usize> = (0..=other.len()).collect();
     for (i, a) in name.bytes().enumerate() {
@@ -179,10 +171,12 @@ fn distance(name: &str, other: &str) -> Option<Distance> {
     let has_words = name
         .split('-')
         .all(|word| other.split('-').any(|part| part == word));
-    (letters <= 1 + name.len() / 5 || has_words).then_some((!has_words, letters))
+    (letters <= 1 + name.len() / 5 || has_words).then_some(Distance {
+        lacks_a_word: !has_words,
+        letters,
+    })
 }
 
-/// Gives the file it went in. That has the name of the set before it when another icon has its name already.
 fn put(
     api: &str,
     (prefix, name): (&str, &str),
@@ -234,12 +228,11 @@ fn put(
     ))
 }
 
-/// How its file begins. Two dashes can't be in a comment, and in an address this is the same.
+/// Two dashes can't be in a comment, and in an address this is the same.
 fn called(prefix: &str, name: &str) -> String {
     format!("{prefix}:{name}, from ").replace("--", "-%2D")
 }
 
-/// Nothing when it isn't there. It has curl do it, which every system has, and which knows of its proxy and certificates.
 fn fetch(address: &str) -> Result<Option<String>, String> {
     let answer = Command::new("curl")
         .args(["--silent", "--show-error", "--location"])
@@ -273,10 +266,9 @@ impl Set {
         called(prefix, name) + &credit.trim().replace("--", "-%2D")
     }
 
-    /// What its licence asks for, when that's more than most do.
     fn duty(&self) -> Option<String> {
         let License { title, spdx, url } = &self.license;
-        if FREE.contains(&spdx.as_str()) {
+        if ONLY_NEED_THEIR_TEXT.contains(&spdx.as_str()) {
             None
         } else if NAMES_THE_MAKER.contains(&spdx.as_str()) {
             Some(format!(

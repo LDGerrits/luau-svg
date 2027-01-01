@@ -1,5 +1,3 @@
-//! Writes the first `luau-svg.toml` of a project.
-
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs;
@@ -8,9 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::project::{CONFIG, slashed};
 
 const ICONS: &str = "assets/icons";
-/// Further down it's hardly the icons of the game.
 const DEEPEST: usize = 6;
-/// Folders of other people's files.
 const OTHERS: &[&str] = &[
     "node_modules",
     "Packages",
@@ -24,11 +20,9 @@ const NOT_IN_A_GLOB: &[char] = &['*', '?', '[', '"', '\\'];
 pub struct Started {
     pub is_roblox_ts: bool,
     pub icons: String,
-    /// Whether there are icons in that folder already.
     pub has_some: bool,
 }
 
-/// It's for roblox-ts when the project is, and takes the icons that are there when they're all in one folder.
 pub fn start(folder: &Path) -> Result<Started, String> {
     let config = folder.join(CONFIG);
     if config.exists() {
@@ -68,7 +62,6 @@ pub fn start(folder: &Path) -> Result<Started, String> {
     })
 }
 
-/// The folders that have an .svg in them.
 fn look(folder: &Path, deep: usize, found: &mut BTreeSet<PathBuf>) {
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
         let (path, name) = (entry.path(), entry.file_name());

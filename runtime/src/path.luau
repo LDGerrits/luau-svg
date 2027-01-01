@@ -1,23 +1,16 @@
 --!strict
 --!native
 --!optimize 2
--- Reads the `d` of a path into the corners of straight lines, close enough together to look like its curves.
 
---[=[
-	One stretch of a path. `points` holds x and y in turn. `smooth[i]` says that the i-th point is halfway a curve, where
-	a line bends without having a corner.
-]=]
 export type Contour = {
 	points: { number },
 	smooth: { [number]: boolean },
 	closed: boolean,
-	--- Which way the line goes at its ends, when that's known better than the points say.
 	starts: Vector2?,
 	ends: Vector2?,
 }
 
 local ARGUMENTS: { [string]: number } = { M = 2, L = 2, H = 1, V = 1, C = 6, S = 4, Q = 4, T = 2, A = 7, Z = 0 }
---- More would never be seen, and an endless path shouldn't hang the game.
 local MOST_STEPS = 256
 local COMMANDS_A_REST = 32
 
@@ -45,18 +38,13 @@ local function flagAt(d: string, at: number): (number?, number)
 	return tonumber(flag), stop :: number + 1
 end
 
---[=[
-	`tolerance` is how far a straight line may stay from the curve it stands for, in the path's own units. `rest` is called all
-	the way through, and may wait for the next frame.
-]=]
 local function read(d: string, tolerance: number, rest: () -> ()): { Contour }
 	local contours: { Contour } = {}
 	local points: { number } = {}
 	local smooth: { [number]: boolean } = {}
 	local contour: Contour? = nil
 	local startX, startY, x, y = 0, 0, 0, 0
-	-- Where the next smooth curve takes its first handle from.
-	local handleX, handleY = 0, 0
+	local lastHandleX, lastHandleY = 0, 0
 	local before = ""
 
 	local function begin()
@@ -136,7 +124,6 @@ local function read(d: string, tolerance: number, rest: () -> ()): { Contour }
 		elseif not sweep and round > 0 then
 			round -= 2 * math.pi
 		end
-		-- Round in one go, as what lies between two quarters is no corner.
 		local largest = math.max(rx, ry)
 		local most = 2 * math.acos(math.clamp(1 - tolerance / largest, 0, 1))
 		local steps = math.clamp(math.ceil(math.abs(round) / math.max(most, 1e-3)), 2, MOST_STEPS)
@@ -211,20 +198,22 @@ local function read(d: string, tolerance: number, rest: () -> ()): { Contour }
 		elseif upper == "V" then
 			line(x, a + offY)
 		elseif upper == "C" then
-			handleX, handleY = c + offX, e + offY
-			cubic(a + offX, b + offY, handleX, handleY, f + offX, g + offY)
+			lastHandleX, lastHandleY = c + offX, e + offY
+			cubic(a + offX, b + offY, lastHandleX, lastHandleY, f + offX, g + offY)
 		elseif upper == "S" then
 			local isAfter = before == "C" or before == "S"
-			local firstX, firstY = if isAfter then 2 * x - handleX else x, if isAfter then 2 * y - handleY else y
-			handleX, handleY = a + offX, b + offY
-			cubic(firstX, firstY, handleX, handleY, c + offX, e + offY)
+			local firstX, firstY =
+				if isAfter then 2 * x - lastHandleX else x, if isAfter then 2 * y - lastHandleY else y
+			lastHandleX, lastHandleY = a + offX, b + offY
+			cubic(firstX, firstY, lastHandleX, lastHandleY, c + offX, e + offY)
 		elseif upper == "Q" then
-			handleX, handleY = a + offX, b + offY
-			quadratic(handleX, handleY, c + offX, e + offY)
+			lastHandleX, lastHandleY = a + offX, b + offY
+			quadratic(lastHandleX, lastHandleY, c + offX, e + offY)
 		elseif upper == "T" then
 			local isAfter = before == "Q" or before == "T"
-			handleX, handleY = if isAfter then 2 * x - handleX else x, if isAfter then 2 * y - handleY else y
-			quadratic(handleX, handleY, a + offX, b + offY)
+			lastHandleX, lastHandleY =
+				if isAfter then 2 * x - lastHandleX else x, if isAfter then 2 * y - lastHandleY else y
+			quadratic(lastHandleX, lastHandleY, a + offX, b + offY)
 		elseif upper == "A" then
 			arc(a, b, c, e == 1, f == 1, g + offX, given[7] + offY)
 		elseif contour then

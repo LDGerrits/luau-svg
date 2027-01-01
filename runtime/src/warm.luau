@@ -4,10 +4,9 @@
 -- `PreloadAsync` is too soon.
 local Players = game:GetService("Players")
 
---- Seconds. Nothing is drawn while the game's UI is hidden.
-local PATIENCE = 1
---- All but invisible, on one pixel.
-local TRANSPARENCY = 0.99
+--- Nothing is drawn while the game's UI is hidden.
+local WAIT_SECONDS = 1
+local NEARLY_INVISIBLE = 0.99
 
 local gui: ScreenGui? = nil
 
@@ -33,14 +32,14 @@ end
 local function warm(content: Content, use: () -> ())
 	local label = Instance.new("ImageLabel")
 	label.BackgroundTransparency = 1
-	label.ImageTransparency = TRANSPARENCY
+	label.ImageTransparency = NEARLY_INVISIBLE
 	label.Size = UDim2.fromOffset(1, 1)
 	label.ImageContent = content
 	label.Parent = home()
 	if content.Object then
 		task.wait()
 	else
-		local till = os.clock() + PATIENCE
+		local till = os.clock() + WAIT_SECONDS
 		while label.Parent and not label.IsLoaded and os.clock() < till do
 			task.wait()
 		end

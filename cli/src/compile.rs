@@ -5,7 +5,7 @@ use crate::convert::convert;
 use crate::drawing::Drawing;
 use crate::fonts::{Finder, Fonts, NO_FAMILY};
 use crate::heard::listen;
-use crate::source::{self, COLORS};
+use crate::source::{self, PROBES};
 
 /// Luau can read no more tables in one another.
 const MOST_GROUPS: usize = 400;
@@ -15,7 +15,6 @@ pub struct Options {
     pub fonts: Fonts,
 }
 
-/// Everything in one .svg that can't be drawn. There's always at least one thing.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Error {
     pub problems: Vec<Problem>,
@@ -70,10 +69,6 @@ impl From<Vec<Problem>> for Error {
     }
 }
 
-/// Turns the text of an .svg into what the runtime draws, or says all that the runtime can't.
-///
-/// The first call sets the logger of the `log` crate, as that's the only way to hear what usvg leaves out. In a program
-/// that has a logger already, every call is an error.
 pub fn compile(svg: &str, options: &Options) -> Result<Drawing, Error> {
     let source = source::read(svg)?;
     let finder = Finder::new(&options.fonts);
@@ -85,15 +80,15 @@ pub fn compile(svg: &str, options: &Options) -> Result<Drawing, Error> {
     let tree = tree?;
 
     let filters = source.filters.as_deref();
-    let others = match source.color {
+    let second_colors = match source.color {
         Some(at) => {
             let mut text = source.text.clone();
-            text.replace_range(at, COLORS[1]);
+            text.replace_range(at, PROBES[1]);
             convert(&parse(&text, &finder)?, &[], filters).colors
         }
         None => Vec::new(),
     };
-    let converted = convert(&tree, &others, filters);
+    let converted = convert(&tree, &second_colors, filters);
 
     let missing = finder.missing();
     let heard = (heard.iter()).filter(|what| !is_known(what, !missing.is_empty()));
@@ -124,7 +119,6 @@ pub fn compile(svg: &str, options: &Options) -> Result<Drawing, Error> {
 
 fn parse(text: &str, fonts: &Finder) -> Result<usvg::Tree, Vec<Problem>> {
     let options = usvg::Options {
-        // What text without a font is in.
         font_family: NO_FAMILY.to_owned(),
         ..usvg::Options::default()
     };

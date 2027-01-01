@@ -55,16 +55,13 @@ local function newLabel(row: Frame, size: number): ImageLabel
 	return label
 end
 
--- While a game loads. What was drawn before is there at once.
 svg.prepareAsync(icons, 72, { color = INK })
 
--- As they were drawn. `currentColor` is whatever you give it.
 local drawn = newRow()
 for _, icon in { icons.heart, icons.coin, icons.moon, icons.search, icons.settings } do
 	svg.show(newLabel(drawn, 72), icon, { color = INK })
 end
 
--- The same drawings in other looks: a line round them, thinner lines, other colours for what has an id.
 local looks = newRow()
 svg.show(newLabel(looks, 72), icons.heart, { outline = { color = INK, width = 1.5 } })
 svg.show(newLabel(looks, 72), icons.search, { color = INK, strokeWidth = 1 })
@@ -72,7 +69,6 @@ for _, cloth in { "E5484D", "3B82F6", "F5A524" } do
 	svg.show(newLabel(looks, 72), icons.flag, { colors = { cloth = Color3.fromHex(cloth) } })
 end
 
--- One drawing for panels of any shape: only the middle of it stretches.
 local panels = newRow()
 for _, width in { 168, 264 } do
 	local panel = newLabel(panels, 72)
@@ -80,7 +76,6 @@ for _, width in { 168, 264 } do
 	svg.show(panel, icons.panel, { color = INK, slice = Rect.new(10, 10, 22, 19) })
 end
 
--- One that's made in code, and changes all the time.
 local moving = newRow()
 local ring = svg.show(newLabel(moving, 72), { width = 24, height = 24, shapes = {} })
 RunService.Heartbeat:Connect(function()
@@ -95,7 +90,6 @@ RunService.Heartbeat:Connect(function()
 	})
 end)
 
--- It's drawn again when it grows, so it stays sharp.
 local growing = newLabel(moving, 24)
 svg.show(growing, icons.heart)
 TweenService:Create(

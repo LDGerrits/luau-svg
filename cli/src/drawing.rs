@@ -1,9 +1,5 @@
-//! The Rust twin of `runtime/src/types.luau`, where each field is explained. What has a default there is never absent here.
-
-/// `a b c d e f`, as in an SVG.
 pub type Transform = [f64; 6];
 
-/// How much it is across and down.
 pub type Size = [f64; 2];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -64,8 +60,6 @@ pub enum Join {
     Bevel,
 }
 
-/// Its shapes have the transforms of the groups it was in. So it has one only when
-/// what's done to it goes askew, or when it's a moved copy.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Group {
     pub shapes: Vec<Node>,
@@ -129,7 +123,6 @@ pub enum Paint {
 }
 
 impl Paint {
-    /// Those of a gradient.
     pub fn stops(&self) -> &[Stop] {
         match self {
             Paint::Color(_) => &[],
@@ -142,11 +135,9 @@ impl Paint {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Color {
     Rgb([u8; 3]),
-    /// `currentColor`
     Current,
 }
 
-/// It has no transform, as two other ends can say the same.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LinearGradient {
     pub x1: f64,
@@ -172,7 +163,6 @@ pub struct RadialGradient {
     pub transform: Option<Transform>,
 }
 
-/// Two stops at the same offset are a hard edge.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stop {
     pub offset: f64,
@@ -188,7 +178,6 @@ pub enum Spread {
 }
 
 impl Drawing {
-    /// Makes `currentColor` of a colour. Not in a mask, where a colour says how much shows, and not of a shadow.
     pub fn make_current(&mut self, color: [u8; 3]) {
         fn change(now: &mut Color, color: [u8; 3]) {
             if *now == Color::Rgb(color) {
@@ -221,7 +210,6 @@ impl Drawing {
         change_all(&mut self.shapes, color);
     }
 
-    /// How many groups are in one another at most.
     pub(crate) fn depth(&self) -> usize {
         fn of(nodes: &[Node]) -> usize {
             let deep = nodes.iter().map(|node| match node {
@@ -236,8 +224,6 @@ impl Drawing {
         of(&self.shapes)
     }
 
-    /// The ids that `colors` can name, in the order in which they're drawn. Those in a mask aren't there, as it has no
-    /// colours to change, and those of which only the shadow shows neither.
     pub fn ids(&self) -> Vec<&str> {
         fn collect<'a>(nodes: &'a [Node], ids: &mut Vec<&'a str>) {
             for node in nodes {

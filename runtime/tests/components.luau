@@ -1,4 +1,3 @@
--- The components with the real React and Vide, from Luau and from roblox-ts. Runs offline: mise run test:components
 return function()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local packages = ReplicatedStorage.rbxts_include.node_modules["@rbxts"]
@@ -39,7 +38,6 @@ return function()
 		return `{buffer.readu8(pixel, 0)} {buffer.readu8(pixel, 1)} {buffer.readu8(pixel, 2)}`
 	end
 
-	--- Each way to put a picture in the gui. Gives back what changes its properties, and what takes it out.
 	local ways = {
 		React = function(first)
 			local Svg = svg.reactComponent(React)
@@ -103,7 +101,7 @@ return function()
 		same(label.Size, UDim2.fromOffset(24, 12))
 		unmountPlain()
 		settle()
-		-- Or its picture stays in memory. Vide leaves the label itself where it is.
+		-- Vide leaves the label itself where it is.
 		same(label.ImageContent, Content.none)
 		label:Destroy()
 		print(`{name} from Luau works`)

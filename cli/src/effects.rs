@@ -1,13 +1,10 @@
-//! Works out which blurs, shadows and other colours a filter comes down to. Hardly any file has a filter for something
-//! else, but a shadow alone takes up to seven steps, and each tool writes others.
-
 use usvg::filtra_types::{
     BlendMode, Color as Flood, ColorInterpolation, CompositeOperator, Filter, Input,
     MorphologyOperator, Node as Step, Primitive, Rect,
 };
 
 use crate::change::{self, Change};
-use crate::convert::behind;
+use crate::convert::masked;
 use crate::drawing::*;
 use crate::geometry::{Area, Matrix, decimals_for, rounded};
 
@@ -17,40 +14,27 @@ const NONE: Size = [0.0; 2];
 const SOLID: f32 = 100.0;
 /// How many standard deviations past an edge a blur can still be seen. Figma cuts it off there too.
 const SEEN: f64 = 2.0;
-/// And where there's nothing left of it.
 const FULLY: f64 = 3.0;
 const OPACITY_DECIMALS: i32 = 3;
-/// What may stick out of the region of a filter when that's cut off before the next step, as a part of the picture. Many
-/// regions are a little too small, and nobody sees what that does.
 const LOST: f64 = 0.02;
-/// The same for a shadow that the shapes are cut out of, or that's inside them. That has to be one thing, so beyond this
-/// it's refused.
 const LOST_OF_SHADOW: f64 = 0.125;
-/// A glow has what it's for twice, and a glow of a glow four times.
 const MOST_COPIES: usize = 32;
 
-/// What the filter is for.
 pub struct Place {
-    /// Where it's drawn, which isn't askew for it.
     pub matrix: Matrix,
-    /// How large the whole picture is.
     pub size: f64,
-    /// What the filter cuts off. A filter function of CSS cuts nothing.
+    /// A filter function of CSS cuts nothing.
     pub region: Option<Area>,
-    /// The same, in the drawing.
     pub edge: Node,
-    /// How many shapes there are in what's filtered.
     pub shapes: usize,
 }
 
 #[derive(Clone)]
 pub struct Filtered {
     pub nodes: Vec<Node>,
-    /// How far what it draws goes, as far as anyone can see.
     pub area: Area,
 }
 
-/// Whether what it does goes straight across and down where it's made, but not where that ends up.
 pub fn is_askew<I>(filter: &Filter<I>, matrix: Matrix) -> bool {
     let is_even = matrix.even_scale().is_some();
     let turns = |x: f32, y: f32| (x > 0.0 || y > 0.0) && !(is_even && x == y);
@@ -63,25 +47,24 @@ pub fn is_askew<I>(filter: &Filter<I>, matrix: Matrix) -> bool {
         })
 }
 
-/// How far a filter function goes, past something this large.
 pub fn reach<I>(filter: &Filter<I>, area: Area) -> Area {
     filter
         .nodes()
         .iter()
         .fold(area, |area, step| match &step.primitive {
             Primitive::GaussianBlur(blur) => {
-                area.grown(size_of(blur.std_dev_x, blur.std_dev_y).map(|side| FULLY * side))
+                area.grown(positive_size(blur.std_dev_x, blur.std_dev_y).map(|side| FULLY * side))
             }
             Primitive::DropShadow(shadow) => {
-                let soft = size_of(shadow.std_dev_x, shadow.std_dev_y).map(|side| FULLY * side);
+                let soft =
+                    positive_size(shadow.std_dev_x, shadow.std_dev_y).map(|side| FULLY * side);
                 let moved = area.moved(shadow.dx.into(), shadow.dy.into());
-                area.and(moved.grown(soft))
+                area.union(moved.grown(soft))
             }
             _ => area,
         })
 }
 
-/// What `all` is with a filter over it. `color` says what a colour is in a drawing.
 pub fn filtered<I>(
     all: Filtered,
     filter: &Filter<I>,
@@ -138,7 +121,7 @@ pub fn filtered<I>(
     let Some(region) = place.region else {
         return Ok(built);
     };
-    let shown = built.area.both(region);
+    let shown = built.area.intersection(region);
     if (filter.subregions().into_iter()).any(|part| !Area::from(part).covers(shown, 1e-3)) {
         return Err("a step with an `x`, `y`, `width` or `height` of its own".to_owned());
     }
@@ -147,7 +130,6 @@ pub fn filtered<I>(
 
 const FILLS: &str = "a <feFlood> that isn't cut to the shapes";
 
-/// What a step makes.
 #[derive(Clone)]
 enum Value {
     Fill(Color, f64),
@@ -156,9 +138,7 @@ enum Value {
 
 #[derive(Clone, Default)]
 struct Picture {
-    /// From the bottom up.
     copies: Vec<Copy>,
-    /// Whether they lie over one another in linear RGB. Nothing when that looks the same.
     linear: Option<bool>,
 }
 
@@ -171,19 +151,15 @@ impl From<Copy> for Picture {
     }
 }
 
-/// One of the sources again, with what was done to it.
 #[derive(Clone, Debug, PartialEq)]
 struct Copy {
     of: usize,
-    /// It has its own colours without one.
     color: Option<Color>,
     opacity: f64,
     x: f64,
     y: f64,
     spread: Size,
-    /// After it was spread.
     blur: Size,
-    /// Whether that was in linear RGB. Nothing when it looks the same.
     linear: Option<bool>,
     solid: bool,
     inner: bool,
@@ -207,7 +183,6 @@ impl Copy {
         }
     }
 
-    /// Whether it still covers what its source does, whatever colour it has.
     fn is_in_place(&self) -> bool {
         let bare = Copy {
             color: self.color,
@@ -217,7 +192,6 @@ impl Copy {
         *self == bare
     }
 
-    /// Whether all it has of each pixel can still be made opaque.
     fn is_sharp(&self) -> bool {
         self.blur == NONE && self.opacity == 1.0 && !self.is_cut()
     }
@@ -228,9 +202,7 @@ impl Copy {
 }
 
 struct Reader<'a> {
-    /// What's filtered, and what a step made of it that another goes on with as a whole.
     sources: Vec<Filtered>,
-    /// Of what's moved on.
     lost: f64,
     place: &'a Place,
     color: &'a mut dyn FnMut([u8; 3]) -> Color,
@@ -317,7 +289,7 @@ impl Reader<'_> {
                 copy => copy.map(Picture::from).unwrap_or_default(),
             },
             Primitive::GaussianBlur(blur) => {
-                let size = size_of(blur.std_dev_x, blur.std_dev_y);
+                let size = positive_size(blur.std_dev_x, blur.std_dev_y);
                 let picture = next();
                 if size == NONE {
                     return Ok(Value::Picture(picture));
@@ -334,7 +306,7 @@ impl Reader<'_> {
                 .into()
             }
             Primitive::Morphology(spread) => {
-                let size = size_of(spread.radius_x, spread.radius_y);
+                let size = positive_size(spread.radius_x, spread.radius_y);
                 let picture = next();
                 if size == NONE {
                     return Ok(Value::Picture(picture));
@@ -374,7 +346,7 @@ impl Reader<'_> {
                     opacity: f64::from(shadow.color.a * shadow.opacity),
                     x: shadow.dx.into(),
                     y: shadow.dy.into(),
-                    blur: size_of(shadow.std_dev_x, shadow.std_dev_y),
+                    blur: positive_size(shadow.std_dev_x, shadow.std_dev_y),
                     ..Copy::of(of)
                 };
                 self.stacked(cast.into(), Copy::of(of).into(), is_linear)?
@@ -416,7 +388,6 @@ impl Reader<'_> {
         Ok(Value::Picture(picture))
     }
 
-    /// In other colours, and `alpha` times as opaque.
     fn colored(&mut self, mut copy: Copy, change: &Change, alpha: f32) -> Result<Copy, String> {
         if let Some(color) = change.only() {
             copy.color = Some((self.color)(color));
@@ -473,7 +444,6 @@ impl Reader<'_> {
         })
     }
 
-    /// What's left of a shadow outside of its shapes, or what it leaves of those.
     fn cut(&mut self, cast: Picture, by: Picture, inner: bool) -> Result<Picture, String> {
         let (cast, by) = match (self.one(cast)?, self.one(by)?) {
             (Some(cast), Some(by)) => (cast, by),
@@ -504,7 +474,6 @@ impl Reader<'_> {
         (self.color)([color.r, color.g, color.b].map(|part| (part * 255.0).round() as u8))
     }
 
-    /// The one thing in a picture. What's made of several is a source from then on.
     fn one(&mut self, mut picture: Picture) -> Result<Option<Copy>, String> {
         if picture.copies.len() > 1 {
             return Ok(Some(Copy::of(self.keep(picture)?)));
@@ -512,7 +481,6 @@ impl Reader<'_> {
         Ok(picture.copies.pop())
     }
 
-    /// Something that can still be moved or blurred.
     fn whole(&mut self, copy: Copy) -> Result<Copy, String> {
         if copy.is_cut() {
             return Ok(Copy::of(self.keep(copy.into())?));
@@ -520,7 +488,6 @@ impl Reader<'_> {
         Ok(copy)
     }
 
-    /// Something that can be blurred or spread in this colour space.
     fn mixed(&mut self, copy: Copy, is_linear: bool) -> Result<Copy, String> {
         let mut copy = self.whole(copy)?;
         if copy.color.is_none() && has_several(self.colors(&copy)) {
@@ -532,7 +499,6 @@ impl Reader<'_> {
         Ok(copy)
     }
 
-    /// Something that can lie over or under more in this colour space.
     fn settled(&mut self, picture: Picture, is_linear: bool) -> Result<Picture, String> {
         if picture.linear == Some(!is_linear) {
             return Ok(Copy::of(self.keep(picture)?).into());
@@ -540,22 +506,20 @@ impl Reader<'_> {
         Ok(picture)
     }
 
-    /// What's left of something in the region of the filter.
     fn within(&self, all: Filtered, lost: f64) -> Filtered {
         let Some(region) = self.place.region else {
             return all;
         };
-        let slack = self.place.size * lost / self.place.matrix.scale();
+        let slack = self.place.size * lost / self.place.matrix.most_stretch();
         if region.covers(all.area, slack) {
             return all;
         }
         Filtered {
-            nodes: behind(all.nodes, vec![self.place.edge.clone()], MaskType::Alpha),
-            area: all.area.both(region),
+            nodes: masked(all.nodes, vec![self.place.edge.clone()], MaskType::Alpha),
+            area: all.area.intersection(region),
         }
     }
 
-    /// The same for a step's result, when another moves it on.
     fn ended(&mut self, picture: Picture) -> Result<Picture, String> {
         if picture.copies.iter().all(Copy::is_in_place) {
             return Ok(picture);
@@ -571,7 +535,6 @@ impl Reader<'_> {
         Ok(Copy::of(self.sources.len() - 1).into())
     }
 
-    /// How far a copy goes, as far as anyone can see.
     fn area(&self, copy: &Copy) -> Area {
         let source = self.sources[copy.of].area;
         if copy.inner {
@@ -587,7 +550,6 @@ impl Reader<'_> {
         Ok(self.sources.len() - 1)
     }
 
-    /// One picture over another.
     fn stacked(
         &mut self,
         under: Picture,
@@ -624,7 +586,6 @@ impl Reader<'_> {
         }
     }
 
-    /// The colours through which something else shows.
     fn soft_colors(&self, copy: &Copy) -> Vec<Color> {
         if copy.color.is_some() || copy.blur != NONE || copy.opacity < 1.0 {
             self.colors(copy)
@@ -634,7 +595,6 @@ impl Reader<'_> {
     }
 
     fn build(&self, picture: Picture) -> Result<Filtered, String> {
-        /// What's drawn of one source, and whether the shapes themselves are there yet.
         struct Part {
             of: usize,
             group: Group,
@@ -645,7 +605,7 @@ impl Reader<'_> {
         let is_linear = picture.linear == Some(true);
         for copy in &picture.copies {
             let own = self.area(copy);
-            area = Some(area.map_or(own, |area| area.and(own)));
+            area = Some(area.map_or(own, |area| area.union(own)));
 
             let last = parts.last_mut().filter(|part| {
                 let Group {
@@ -722,7 +682,6 @@ impl Reader<'_> {
         let is_alone = parts.len() == 1;
         let mut nodes = Vec::new();
         for mut part in parts {
-            // Without these the edges are smoother.
             if is_opaque(&part.group.shapes) {
                 for shadow in &mut part.group.shadows {
                     shadow.solid = false;
@@ -746,7 +705,6 @@ impl Reader<'_> {
         })
     }
 
-    /// How far something goes in the drawing.
     fn length(&self, [across, down]: Size) -> Size {
         let matrix = self.place.matrix;
         let [a, b, c, d, ..] = matrix.0.map(f64::abs);
@@ -759,11 +717,9 @@ impl Reader<'_> {
 }
 
 impl Group {
-    /// The simplest that looks the same. `is_apart` is for one that has to stay a group.
     fn tidied(mut self, is_apart: bool) -> Vec<Node> {
         let mixes = !self.shadows.is_empty() || [self.spread, self.blur] != [NONE; 2];
         self.linear &= mixes;
-        // What's in it was mixed before the filter, and not in linear RGB.
         let has_groups = (self.shapes.iter()).any(|node| matches!(node, Node::Group(_)));
         if self.linear && has_groups && self.shapes.len() > 1 {
             self.shapes = vec![Node::Group(Group::of(self.shapes))];
@@ -776,8 +732,7 @@ impl Group {
     }
 }
 
-/// What's below 0 does nothing.
-fn size_of(x: f32, y: f32) -> Size {
+fn positive_size(x: f32, y: f32) -> Size {
     [x, y].map(|side| side.max(0.0).into())
 }
 
@@ -785,7 +740,6 @@ fn is_shape_opaque(shape: &Shape) -> bool {
     shape.opacity == 1.0 && (shape.paints().flat_map(Paint::stops)).all(|stop| stop.opacity == 1.0)
 }
 
-/// Whether nothing shows through them. A see-through shape may lie on an opaque one of the same form.
 fn is_opaque(nodes: &[Node]) -> bool {
     let is_covered = |over: &Shape| {
         over.stroke.is_none()
@@ -809,7 +763,6 @@ fn is_opaque(nodes: &[Node]) -> bool {
     })
 }
 
-/// The colours of what isn't opaque.
 fn soft_colors_of(nodes: &[Node]) -> Vec<Color> {
     if is_opaque(nodes) {
         return Vec::new();
@@ -827,12 +780,9 @@ fn soft_colors_of(nodes: &[Node]) -> Vec<Color> {
     colors.collect()
 }
 
-/// What lies over what came before it.
 struct Layer {
     colors: Vec<Color>,
-    /// Whether that shows through it.
     is_sheer: bool,
-    /// Whether its own colours run into one another.
     is_blurred: bool,
 }
 
@@ -906,7 +856,6 @@ fn colors_of(nodes: &[Node]) -> Vec<Color> {
     colors.collect()
 }
 
-/// Whether what it makes lies elsewhere than what it's given.
 fn goes_further<I>(step: &Primitive<I>) -> bool {
     matches!(
         step,
@@ -917,7 +866,6 @@ fn goes_further<I>(step: &Primitive<I>) -> bool {
     )
 }
 
-/// Whether it takes one thing out of another.
 fn cuts<I>(step: &Step<I>) -> bool {
     matches!(&step.primitive, Primitive::Composite(composite)
         if matches!(composite.operator, CompositeOperator::Out | CompositeOperator::Arithmetic { .. }))

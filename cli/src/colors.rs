@@ -1,6 +1,3 @@
-//! Writes the newer colours of CSS as usvg knows them, in sRGB. What sRGB doesn't have becomes the nearest, as on a screen
-//! that doesn't show more.
-
 use std::borrow::Cow;
 use std::f64::consts::TAU;
 use std::str::FromStr;
@@ -66,15 +63,15 @@ fn read(kind: &str, inside: &str) -> Option<svgtypes::Color> {
             all.map(|part| part / 255.0)
         }
         "srgb" => [number(a, 1.0)?, number(b, 1.0)?, number(c, 1.0)?],
-        "srgb-linear" => [number(a, 1.0)?, number(b, 1.0)?, number(c, 1.0)?].map(curved),
+        "srgb-linear" => [number(a, 1.0)?, number(b, 1.0)?, number(c, 1.0)?].map(to_srgb),
         "display-p3" => {
-            let [r, g, b] = [number(a, 1.0)?, number(b, 1.0)?, number(c, 1.0)?].map(straight);
+            let [r, g, b] = [number(a, 1.0)?, number(b, 1.0)?, number(c, 1.0)?].map(to_linear);
             [
                 1.224_940_2 * r - 0.224_940_2 * g,
                 -0.042_056_9 * r + 1.042_056_9 * g,
                 -0.019_637_6 * r - 0.078_636_1 * g + 1.098_273_6 * b,
             ]
-            .map(curved)
+            .map(to_srgb)
         }
         "oklab" => oklab(number(a, 1.0)?, number(b, 0.4)?, number(c, 0.4)?),
         "oklch" => {
@@ -102,7 +99,6 @@ fn written(color: svgtypes::Color) -> String {
     format!("#{red:02x}{green:02x}{blue:02x}{alpha:02x}")
 }
 
-/// `whole` is what 100% is.
 fn number(text: &str, whole: f64) -> Option<f64> {
     let number = match text.strip_suffix('%') {
         _ if text == "none" => 0.0,
@@ -131,11 +127,10 @@ fn oklab(light: f64, a: f64, b: f64) -> [f64; 3] {
         -1.268_438_004_6 * l + 2.609_757_401_1 * m - 0.341_319_396_5 * s,
         -0.004_196_086_3 * l - 0.703_418_614_7 * m + 1.707_614_701 * s,
     ]
-    .map(curved)
+    .map(to_srgb)
 }
 
-/// From how much light there is to what sRGB writes for it.
-pub fn curved(light: f64) -> f64 {
+pub fn to_srgb(light: f64) -> f64 {
     if light <= 0.003_130_8 {
         light * 12.92
     } else {
@@ -143,7 +138,7 @@ pub fn curved(light: f64) -> f64 {
     }
 }
 
-pub fn straight(part: f64) -> f64 {
+pub fn to_linear(part: f64) -> f64 {
     if part <= 0.040_45 {
         part / 12.92
     } else {

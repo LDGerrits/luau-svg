@@ -37,9 +37,7 @@ With add:
   -h, --help
   -V, --version";
 
-/// Something is wrong with the drawings, or they're out of date.
 const MISTAKE: u8 = 1;
-/// Something is wrong with the config or with how it was called.
 const USAGE: u8 = 2;
 
 const UP_TO_DATE: &str = "everything is up to date";
@@ -51,7 +49,6 @@ struct Call {
     poll: bool,
 }
 
-/// Where the project is described.
 enum Origin {
     File(PathBuf),
     Arguments(Config),
@@ -116,7 +113,6 @@ fn init(mut arguments: Arguments) -> Result<u8, String> {
     Ok(0)
 }
 
-/// Fetches icons, and writes the modules that they go in.
 fn add(mut arguments: Arguments) -> Result<u8, String> {
     let said = |error: pico_args::Error| error.to_string();
     arguments.subcommand().map_err(said)?;
@@ -156,7 +152,6 @@ fn add(mut arguments: Arguments) -> Result<u8, String> {
     Ok(if mistakes.is_empty() { built } else { MISTAKE })
 }
 
-/// What's left of the arguments, without options.
 fn rest(arguments: Arguments) -> Result<Vec<String>, String> {
     let mut rest = Vec::new();
     for argument in arguments.finish() {
@@ -171,7 +166,6 @@ fn rest(arguments: Arguments) -> Result<Vec<String>, String> {
     Ok(rest)
 }
 
-/// The one that was named, or the nearest.
 fn config_from(named: Option<PathBuf>) -> Result<PathBuf, String> {
     let here = std::env::current_dir().map_err(|error| error.to_string())?;
     let found = named.or_else(|| find_config(&here)).ok_or_else(|| {
@@ -179,7 +173,6 @@ fn config_from(named: Option<PathBuf>) -> Result<PathBuf, String> {
             "there's no {CONFIG} here or in a folder above. To begin with one, run luau-svg init"
         )
     })?;
-    // Seen from here it's a shorter name, and that's what the mistakes begin with.
     Ok(found
         .strip_prefix(&here)
         .map(Path::to_owned)
@@ -257,7 +250,6 @@ fn read(mut arguments: Arguments) -> Result<Call, String> {
     })
 }
 
-/// One of the names that the config takes for it.
 fn one_of<T: DeserializeOwned>(name: &str) -> Result<T, Error> {
     T::deserialize(StrDeserializer::new(name))
 }
@@ -274,7 +266,6 @@ impl Origin {
     }
 }
 
-/// And says so when there was nothing to do.
 fn once(project: &Project, check: bool) -> u8 {
     let (code, has_written) = write(project, check);
     if code == 0 && !has_written {
@@ -283,7 +274,6 @@ fn once(project: &Project, check: bool) -> u8 {
     code
 }
 
-/// How it ended, and whether it wrote anything.
 fn write(project: &Project, check: bool) -> (u8, bool) {
     let built = match project.build() {
         Ok(built) => built,
@@ -339,7 +329,6 @@ fn watch(call: &Call) -> ExitCode {
             Origin::File(file) => Some(file.as_path()),
             Origin::Arguments(_) => None,
         };
-        // First, so that it sees what changes while the project is being built.
         let watch = match Watch::new(project.as_ref().ok(), config, call.poll) {
             Ok(watch) => watch,
             Err(problem) => {

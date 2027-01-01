@@ -1,5 +1,4 @@
 --!strict
--- Draws beside the game. `schedule` puts a copy of this in each of its Actors: where the package is, it does nothing.
 local RunService = game:GetService("RunService")
 
 local actor = script:GetActor()

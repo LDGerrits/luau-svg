@@ -29,7 +29,6 @@ impl Log for Ear {
     fn flush(&self) {}
 }
 
-/// What was said while `work` ran. Nothing when the program has a logger of its own, as then nobody would hear it.
 pub fn listen<T>(work: impl FnOnce() -> T) -> Option<(T, Vec<String>)> {
     static IS_HEARD: OnceLock<bool> = OnceLock::new();
     if !IS_HEARD.get_or_init(|| log::set_logger(&Ear).is_ok()) {

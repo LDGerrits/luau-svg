@@ -1,5 +1,3 @@
-//! Tells when something changed that a project is made from.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -29,12 +27,9 @@ const FAR: &[&str] = &[
     "prl_fs",
     "fakeowner",
 ];
-/// What's drawn from, and what text is drawn with.
 const INPUTS: &[&str] = &["svg", "ttf", "otf", "ttc", "otc"];
-/// What's written here itself.
 const OUTPUTS: &[&str] = &["luau", "lua", "ts", "tmp"];
 
-/// Everything from before `wait` counts as well, so begin this before reading what it watches.
 pub struct Watch {
     changes: Receiver<notify::Result<Event>>,
     config: Option<PathBuf>,
@@ -42,7 +37,6 @@ pub struct Watch {
 }
 
 impl Watch {
-    /// `config` is the file the project comes from, which may be broken or gone.
     pub fn new(
         project: Option<&Project>,
         config: Option<&Path>,
@@ -72,7 +66,6 @@ impl Watch {
 }
 
 impl Watch {
-    /// Until something changed, and nothing has for a moment.
     pub fn wait(&self) {
         while let Ok(event) = self.changes.recv() {
             if event.is_ok_and(|event| !self.matters(&event)) {
@@ -95,7 +88,6 @@ impl Watch {
             .to_lowercase();
         let is_config =
             self.config.is_some() && path.file_name().map(Path::new) == self.config.as_deref();
-        // A folder takes all that's in it along.
         let is_folder = path.is_dir() || !path.exists() && !OUTPUTS.contains(&&*end);
         is_config || INPUTS.contains(&&*end) || is_folder
     }
@@ -120,7 +112,6 @@ fn watcher<W: Watcher + 'static>(
     Ok(Box::new(watcher))
 }
 
-/// For a folder that isn't there yet, the nearest that is. The one above each says when it comes or goes.
 fn existing(places: Vec<(PathBuf, bool)>) -> BTreeMap<PathBuf, bool> {
     let mut all = BTreeMap::new();
     for (place, is_deep) in places {

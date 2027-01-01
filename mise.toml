@@ -92,6 +92,6 @@ run = [
 ]
 
 [tasks.bench]
-description = "How long drawing takes as a phone runs it; with --native, as a PC does"
+description = "How long drawing takes without native code, or with it after --native"
 raw_args = true
 run = "r-engine run --host-clock --harness runtime/tests/bench.luau --mount ReplicatedStorage/svg=runtime/src --seconds 1"

@@ -3,14 +3,12 @@ use std::sync::{Arc, Mutex};
 use usvg::fontdb::{Database, Family, ID, Query, Source, Style, Weight};
 use usvg::{Font, FontData, FontFamily, FontKey, FontResolver, FontStyle};
 
-/// The fonts that text may use. The ones of this machine are never among them, so that every machine writes the same.
 #[derive(Clone, Debug, Default)]
 pub struct Fonts {
     faces: Arc<Database>,
 }
 
 impl Fonts {
-    /// From the bytes of .ttf, .otf or .ttc files. Those with no font in them give an error with their place in the list.
     pub fn new(files: impl IntoIterator<Item = Vec<u8>>) -> Result<Fonts, usize> {
         let mut faces = Database::new();
         for (index, file) in files.into_iter().enumerate() {
@@ -27,7 +25,6 @@ impl Fonts {
     }
 }
 
-/// Finds fonts for one file, and keeps what it couldn't find.
 #[derive(Default)]
 pub struct Finder {
     fonts: Fonts,
@@ -35,7 +32,6 @@ pub struct Finder {
     missing: Mutex<Vec<String>>,
 }
 
-/// What usvg takes text without a family to be in.
 pub const NO_FAMILY: &str = "no family";
 
 const BOLD: u16 = 600;
@@ -124,8 +120,6 @@ impl FontResolver for Finder {
     fn load(&self, key: FontKey) -> Option<FontData> {
         match self.fonts.faces.face_source(self.id(key)?)? {
             (Source::Binary(data), index) => Some(FontData { data, index }),
-            #[allow(unreachable_patterns)]
-            _ => None,
         }
     }
 }
@@ -140,7 +134,6 @@ fn named(font: &Font) -> Vec<Family<'_>> {
         .collect()
 }
 
-/// Whether a font file has the table that lets one font be of any weight.
 fn is_variable(data: &[u8], index: u32) -> bool {
     let number = |at: usize, bytes: usize| -> Option<usize> {
         let bytes = data.get(at..at + bytes)?;

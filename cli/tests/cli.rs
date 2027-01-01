@@ -9,7 +9,6 @@ use std::time::Duration;
 
 use tempfile::TempDir;
 
-/// A folder of its own, to run luau-svg in.
 struct Game(TempDir);
 
 struct Ran {
@@ -95,7 +94,6 @@ fn a_config_is_found_from_a_folder_in_it() {
     let text = game.read("src/icons.luau");
     assert!(text.contains("from icons/*.svg."));
     assert!(text.contains("\tswimLeft = {") && text.contains("\t[\"end\"] = {"));
-    // Nothing that it wrote on the way is left.
     assert_eq!(names_in(&game.at("src")), ["deep", "icons.luau"]);
 }
 
@@ -332,7 +330,6 @@ fn links_are_followed_and_not_in_circles() {
     watching.until("wrote 1 drawing");
     drop(watching);
 
-    // By way of the links there are more ways to the same file, but there's an end to them.
     game.write(
         "luau-svg.toml",
         &config.replace("\"src/icons.luau", "\"{dir}/../icons.luau"),
@@ -525,7 +522,6 @@ fn text_is_drawn_in_the_fonts_of_the_config() {
     assert!(written.contains("M0 10V0H5V10Z") && !written.contains("shapeRendering ="));
 }
 
-/// luau-svg as it stays and watches, until this is dropped.
 struct Watching {
     child: Child,
     lines: Receiver<String>,
@@ -622,7 +618,6 @@ fn watch_can_look_for_itself() {
     watches("--poll");
 }
 
-/// Answers as Iconify does, with a set that's free to use and one that asks for something.
 fn iconify() -> String {
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", server.local_addr().unwrap());
@@ -790,7 +785,6 @@ fn a_colour_can_become_the_one_that_the_game_gives() {
     let text = game.read("src/icons.luau");
     let drawing = &text[text.find("return").unwrap()..];
     assert_eq!(text.matches("= \"currentColor\"").count(), 3, "{text}");
-    // Only the one in the mask, where a colour says how much shows.
     assert_eq!(text.matches("\"000000\"").count(), 1, "{drawing}");
 
     game.write(

@@ -3,11 +3,9 @@ local mistakes = require("./mistakes")
 local showing = require("./show")
 local types = require("./types")
 
---- What isn't meant for the label itself.
-local OWN =
+local OWN_PROPS =
 	{ drawing = true, size = true, color = true, colors = true, strokeWidth = true, outline = true, slice = true }
 
---- Without a size it's as large as the drawing says it is, as a picture on a page.
 local function sizeFor(drawing: types.Drawing, size: number?, outline: types.Outline?): UDim2
 	local mistake = mistakes.inDrawing(drawing) or mistakes.inLook({ outline = outline }) or mistakes.inSize(size)
 	if mistake then
@@ -53,7 +51,7 @@ local function reactComponent(React: any): (props: { [any]: any }) -> any
 			label.Size = sizeFor(props.drawing, props.size, props.outline)
 		end
 		for name, value in props do
-			if not OWN[name] then
+			if not OWN_PROPS[name] then
 				label[name] = value
 			end
 		end
@@ -68,7 +66,7 @@ local function videComponent(Vide: any): (props: { [any]: any }) -> ImageLabel
 	return function(props)
 		local function current(): { [any]: any }
 			local now = {}
-			for name in OWN do
+			for name in OWN_PROPS do
 				now[name] = Vide.read(props[name])
 			end
 			return now
@@ -83,7 +81,7 @@ local function videComponent(Vide: any): (props: { [any]: any }) -> ImageLabel
 		for name, value in props do
 			if name == "children" then
 				table.insert(given, value)
-			elseif not OWN[name] then
+			elseif not OWN_PROPS[name] then
 				given[name] = value
 			end
 		end
