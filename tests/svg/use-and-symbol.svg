@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+<defs><symbol id="s" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5"/></symbol><path id="p" d="M0 0H5V5H0Z"/></defs><use href="#s" x="2" y="2" width="8" height="8" fill="#c33"/><use xlink:href="#p" xmlns:xlink="http://www.w3.org/1999/xlink" x="14" y="14" fill="#3a5"/>
+</svg>

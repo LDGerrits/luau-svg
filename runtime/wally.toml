@@ -1,0 +1,9 @@
+[package]
+name = "ldgerrits/luau-svg"
+description = "Draws SVG files in Roblox, sharp at any size, without uploading them."
+version = "0.1.0"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+license = "MIT"
+authors = ["ldgerrits"]
+include = ["src", "src/*.luau", "default.project.json", "wally.toml", "LICENSE"]

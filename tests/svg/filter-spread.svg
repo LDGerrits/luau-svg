@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<defs>
+<filter id="drop" x="-99" y="-99" width="199" height="199" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feFlood flood-opacity="0" result="back"/><feColorMatrix in="SourceAlpha" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hard"/><feMorphology radius="1" operator="dilate" in="SourceAlpha"/><feOffset dy="1"/><feGaussianBlur stdDeviation=".5"/><feComposite in2="hard" operator="out"/><feColorMatrix values="0 0 0 0 .1 0 0 0 0 .2 0 0 0 0 .8 0 0 0 .7 0"/><feBlend in2="back" result="s"/><feBlend in="SourceGraphic" in2="s"/></filter>
+<filter id="inner" color-interpolation-filters="sRGB"><feColorMatrix in="SourceAlpha" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hard"/><feMorphology radius="1" in="SourceAlpha"/><feGaussianBlur stdDeviation=".6"/><feComposite in2="hard" operator="arithmetic" k2="-1" k3="1"/><feColorMatrix values="0 0 0 0 .5 0 0 0 0 0 0 0 0 0 .2 0 0 0 1 0"/><feBlend in2="SourceGraphic"/></filter>
+<filter id="line" x="-50%" y="-50%" width="200%" height="200%"><feMorphology in="SourceAlpha" operator="dilate" radius=".66667" result="wide"/><feFlood flood-color="#111827"/><feComposite in2="wide" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<filter id="own" x="-50%" y="-50%" width="200%" height="200%"><feMorphology operator="dilate" radius="1 .33333"/></filter>
+<filter id="open" x="-50%" y="-50%" width="200%" height="200%"><feMorphology radius=".66667"/><feMorphology operator="dilate" radius=".66667"/></filter>
+</defs>
+<rect x="3" y="3" width="8" height="7" rx="2" fill="#fde047" filter="url(#drop)"/>
+<rect x="15" y="2" width="9" height="9" rx="3" fill="#fda4af" filter="url(#inner)"/>
+<path d="M5 16l2 4 4 .500-3 3 1 4-4-2-4 2 1-4z" fill="#38bdf8" transform="translate(.6 0)" filter="url(#line)"/>
+<g filter="url(#own)"><path d="M15 16h4v8h-4z" fill="#f00" opacity=".5"/><path d="M19 16h4v8h-4z" fill="#00f"/></g>
+<path d="M26 16h5v8h-2v-4h-.500v4H26z" fill="#15803d" filter="url(#open)"/>
+<g transform="matrix(0 1 -1 0 30 26)"><path d="M0 0h3v12H0z" fill="#9333ea" filter="url(#own)"/></g>
+</svg>

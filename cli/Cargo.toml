@@ -1,0 +1,23 @@
+[package]
+name = "luau-svg"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Compiles .svg files into Luau data, for a Roblox game to draw sharp at any size"
+license = "MIT"
+publish = false
+
+[dependencies]
+glob = "0.3.3"
+log = "0.4"
+notify = "9"
+pico-args = { version = "0.5", features = ["eq-separator"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+simplecss = "0.2"
+svgtypes = "0.16"
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+usvg = { version = "0.51", default-features = false, features = ["fontdb"] }
+
+[dev-dependencies]
+tempfile = "3"

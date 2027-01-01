@@ -1,0 +1,11 @@
+[package]
+name = "fidelity"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Compares what the runtime draws with what resvg makes of the same file"
+
+[dependencies]
+luau-svg = { path = "../cli" }
+resvg = { version = "0.51", default-features = false }
+serde_json = "1"
