@@ -51,7 +51,7 @@ run = "curl --silent --show-error --fail --location --create-dirs --output build
 
 [tasks.test]
 description = "Every test"
-depends = ["test:tool", "test:unit", "test:engine", "test:fidelity", "test:components", "test:examples"]
+depends = ["test:tool", "test:unit", "test:engine", "test:fidelity", "test:components", "test:examples", "test:npm"]
 
 [tasks."test:tool"]
 description = "The tool: what it makes of an .svg, and how it runs"
@@ -90,6 +90,16 @@ run = [
 	"r-engine run --harness runtime/tests/example.luau --rojo examples/luau/default.project.json --seconds 2",
 	"r-engine run --harness runtime/tests/example.luau --rojo examples/roblox-ts/default.project.json --seconds 2",
 ]
+
+[tasks."test:npm"]
+description = "The tool as an npm package: install it in a project, and run it there"
+wait_for = ["test:tool", "test:examples"]
+run = ["cargo build --quiet --package luau-svg", "node npm/test.mjs"]
+
+[tasks."npm:pack"]
+description = "Make both npm packages in build/npm, of a version that's released on GitHub: mise run npm:pack 1.0.0"
+raw_args = true
+run = "node npm/pack.mjs"
 
 [tasks.bench]
 description = "How long drawing takes without native code, or with it after --native"
