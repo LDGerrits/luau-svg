@@ -6,4 +6,4 @@ registry = "https://github.com/UpliftGames/wally-index"
 realm = "shared"
 license = "MIT"
 authors = ["ldgerrits"]
-include = ["src", "src/*.luau", "default.project.json", "wally.toml", "LICENSE"]
+exclude = ["tests", "package.json", "README.md", "src/index.d.ts"]

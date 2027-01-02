@@ -12,4 +12,4 @@ Install [mise](https://mise.jdx.dev) and [Rust](https://rustup.rs), then `mise r
 
 Why things are as they are is in [docs/internals](docs/internals).
 
-To release, push a tag such as `v1.0.0`, and publish the draft that GitHub makes of it. Then `mise run npm:pack 1.0.0` makes both npm packages of it in `build/npm`, and `npm publish <file>` publishes each.
+To release, push a tag such as `v1.0.0`, and publish the draft that GitHub makes of it. Then `mise run npm:pack 1.0.0` makes both npm packages of it in `build/npm`, and `npm publish <file>` publishes each. `wally publish --project-path runtime` publishes the Wally package.
