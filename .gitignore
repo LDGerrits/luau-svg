@@ -1,0 +1,14 @@
+/target
+/build
+node_modules
+/examples/*/out
+/examples/*/include
+/runtime/tests/components/out
+/runtime/tests/components/include
+/examples/*/Packages
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+sourcemap.json
+.DS_Store

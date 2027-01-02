@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+<rect x="1" y="1" width="9" height="6" rx="2" fill="#37c"/><circle cx="17" cy="5" r="4" fill="#c33"/><ellipse cx="6" cy="17" rx="5" ry="3" fill="#3a5"/><polygon points="13,12 22,12 17.5,21" fill="#fa0"/><line x1="1" y1="10" x2="11" y2="12" stroke="#000"/><polyline points="12,22 15,20 18,23 22,21" fill="none" stroke="#639"/>
+</svg>

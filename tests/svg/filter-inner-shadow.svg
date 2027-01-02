@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+<defs>
+<filter id="a" x="0" y="0" width="32" height="32" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feColorMatrix in="SourceAlpha" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/><feOffset dx="2" dy="1"/><feGaussianBlur stdDeviation="1"/><feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 0.6 0 0 0 0.9 0"/><feBlend in2="shape" result="e1"/><feColorMatrix in="SourceAlpha" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/><feOffset dx="-1" dy="-2"/><feGaussianBlur stdDeviation="1.5"/><feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/><feColorMatrix values="0 0 0 0 0.3 0 0 0 0 0 0 0 0 0 0.4 0 0 0 0.8 0"/><feBlend in2="e1" result="e2"/></filter>
+<filter id="only" x="-.5" y="-.5" width="2" height="2" color-interpolation-filters="sRGB"><feOffset dy="2" in="SourceAlpha" result="o"/><feGaussianBlur stdDeviation="1" in="o" result="b"/><feComposite in="b" in2="SourceAlpha" operator="arithmetic" k2="-1" k3="1" result="i"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.5 0" in="i"/></filter>
+</defs>
+<circle cx="10" cy="10" r="8" fill="#f97316" filter="url(#a)"/>
+<path d="M19 19h10v10H19z" fill="#bae6fd"/><path d="M19 19h10v10H19z" fill="#000" filter="url(#only)"/>
+<path d="M4 21h9v7H4z" fill="#34d399" fill-opacity=".6" filter="url(#a)"/>
+</svg>

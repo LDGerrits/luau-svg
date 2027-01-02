@@ -1,0 +1,21 @@
+{
+	"name": "luau-svg-example",
+	"tree": {
+		"$className": "DataModel",
+		"ReplicatedStorage": {
+			"Shared": { "$path": "src/shared" },
+			"Packages": {
+				"$className": "Folder",
+				"svg": { "$path": "../../runtime/src" }
+			}
+		},
+		"Players": {
+			"$properties": { "CharacterAutoLoads": false }
+		},
+		"StarterPlayer": {
+			"StarterPlayerScripts": {
+				"Client": { "$path": "src/client" }
+			}
+		}
+	}
+}

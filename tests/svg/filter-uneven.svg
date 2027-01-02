@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<defs>
+<filter id="a" x="-99" y="-99" width="199" height="199" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="2 .4"/></filter>
+<filter id="b" x="-99" y="-99" width="199" height="199" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation=".8"/></filter>
+<filter id="c" x="-99" y="-99" width="199" height="199" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feDropShadow dx="1" dy="1" stdDeviation="0 1" flood-color="#0369a1"/></filter>
+</defs>
+<path d="M4 4h10v7H4z" fill="#dc2626" filter="url(#a)"/>
+<g transform="translate(24 8) scale(2.500 1)"><path d="M-2-4h4v8h-4z" fill="#65a30d" filter="url(#b)"/></g>
+<path d="M4 18h9v9H4z" fill="#facc15" filter="url(#c)"/>
+<g transform="translate(24 23) scale(-1 2)"><path d="M-4-2h4v4h-4z" fill="#f59e0b" filter="url(#a)"/><path d="M0-2h4v4H0z" fill="#1d4ed8" filter="url(#a)"/></g>
+</svg>

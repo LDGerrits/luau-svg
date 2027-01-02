@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<defs>
+<linearGradient id="g" color-interpolation="linearRGB"><stop stop-color="#f00"/><stop offset=".5" stop-color="#0c0"/><stop offset="1" stop-color="#00f" stop-opacity=".2"/></linearGradient>
+<radialGradient id="r" color-interpolation="linearRGB"><stop stop-color="#111"/><stop offset="1" stop-color="#fef08a"/></radialGradient>
+<linearGradient id="w"><stop stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+<mask id="m" color-interpolation="linearRGB"><path d="M2 20h28v5H2z" fill="url(#w)"/><path d="M2 25h28v5H2z" fill="#c084fc"/></mask>
+</defs>
+<path d="M2 2h28v5H2z" fill="url(#g)"/>
+<circle cx="16" cy="13.500" r="5" fill="url(#r)"/>
+<path d="M2 20h28v10H2z" fill="#0f172a" mask="url(#m)"/>
+</svg>
