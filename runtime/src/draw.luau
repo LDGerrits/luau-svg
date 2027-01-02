@@ -136,6 +136,11 @@ local function colorsOf(all: { Node }, colorOf: (types.Shape?, types.Color) -> C
 	return first or WHITE, isSole
 end
 
+local function extent(drawing: types.Drawing, outline: types.Outline?): (number, number, number)
+	local room = if outline and outline.width > 0 then outline.width else 0
+	return drawing.width + 2 * room, drawing.height + 2 * room, room
+end
+
 local function draw(
 	drawing: types.Drawing,
 	look: Look,
@@ -212,9 +217,9 @@ local function draw(
 		coverage.sweep(cover, false, brush)
 	end
 
-	local outline = if look.outline and look.outline.width > 0 then look.outline else nil
-	local room = if outline then outline.width else 0
-	local scaleX, scaleY = width / (drawing.width + 2 * room), height / (drawing.height + 2 * room)
+	local fullWidth, fullHeight, room = extent(drawing, look.outline)
+	local outline = if room > 0 then look.outline else nil
+	local scaleX, scaleY = width / fullWidth, height / fullHeight
 	local reach = room * math.min(scaleX, scaleY)
 
 	local result = whole.pixels
@@ -642,4 +647,4 @@ local function ownShare(all: { Node }): "none" | "some" | "all"
 	return if hasOther or changes then (if hasOwn or changes then "some" else "none") else "all"
 end
 
-return { draw = draw, ownShare = ownShare }
+return { draw = draw, extent = extent, ownShare = ownShare }

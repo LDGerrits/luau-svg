@@ -379,6 +379,26 @@ return function(Context)
 			settle()
 			same(label.ImageContent, Content.none)
 		end,
+		["a component has room for an outline, and none for one that isn't there"] = function()
+			local component = svg.reactComponent({
+				useRef = function()
+					return {}
+				end,
+				useLayoutEffect = function() end,
+				createElement = function(_, props)
+					return props
+				end,
+			})
+			local function sizeWith(width: number)
+				return component({
+					drawing = drawing({ d = square, fill = RED }),
+					outline = { width = width, color = BLUE },
+				}).Size
+			end
+			same(sizeWith(2), UDim2.fromOffset(28, 28))
+			same(sizeWith(0), UDim2.fromOffset(24, 24))
+			same(sizeWith(-2), UDim2.fromOffset(24, 24))
+		end,
 		["a mistake says what's wrong, and changes nothing that's shown"] = function()
 			local label = labelOf(32, 32)
 			local red = drawing({ d = square, fill = RED })

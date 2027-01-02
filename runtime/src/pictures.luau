@@ -2,6 +2,7 @@
 -- Fixed content doesn't count towards the little memory that Roblox has for images that can change.
 local AssetService = game:GetService("AssetService")
 
+local draw = require("./draw")
 local schedule = require("./schedule")
 local types = require("./types")
 local warm = require("./warm")
@@ -15,10 +16,10 @@ local ASKS_AGAIN_AFTER_SECONDS = 1
 
 export type Hear = (content: Content?) -> ()
 
+export type Styled = { drawing: types.Drawing, look: types.Look, plain: boolean, tint: Color3 }
+
 type Picture = {
-	drawing: types.Drawing,
-	look: types.Look,
-	plain: boolean,
+	styled: Styled,
 	key: string,
 	size: Vector2,
 	bytes: number,
@@ -28,6 +29,8 @@ type Picture = {
 	image: EditableImage?,
 	content: Content?,
 }
+
+local WHITE = Color3.new(1, 1, 1)
 
 local pictures: { [types.Drawing]: { [string]: Picture } } = {}
 local live: { [Picture]: true } = {}
@@ -49,10 +52,10 @@ local function takeOut(all: { Picture }, picture: Picture)
 end
 
 local function forget(picture: Picture)
-	local all = pictures[picture.drawing]
+	local all = pictures[picture.styled.drawing]
 	all[picture.key] = nil
 	if next(all) == nil then
-		pictures[picture.drawing] = nil
+		pictures[picture.styled.drawing] = nil
 	end
 end
 
@@ -197,10 +200,10 @@ local function beginUnlessFull(picture: Picture): boolean
 	liveBytes += picture.bytes
 	local worked, pixels, job = pcall(
 		schedule.start,
-		picture.drawing,
-		picture.look,
+		picture.styled.drawing,
+		picture.styled.look,
 		picture.size,
-		picture.plain,
+		picture.styled.plain,
 		function(drawn: buffer?)
 			finish(picture, drawn)
 		end
@@ -253,14 +256,42 @@ local function letGo(picture: Picture, hear: Hear)
 	end
 end
 
-local function hold(
-	drawing: types.Drawing,
-	look: types.Look,
-	plain: boolean,
-	size: Vector2,
-	key: string,
-	hear: Hear
-): () -> ()
+local function style(drawing: types.Drawing, look: types.Look): Styled
+	local colors = if look.colors and next(look.colors) ~= nil then look.colors else nil
+	local share = draw.ownShare(drawing.shapes)
+	local outline = if look.outline and look.outline.width > 0 then look.outline else nil
+	local plain = share == "all" and not colors and not outline
+	return {
+		drawing = drawing,
+		look = {
+			color = if plain or share == "none" then nil else look.color,
+			colors = colors,
+			strokeWidth = look.strokeWidth,
+			outline = outline,
+		},
+		plain = plain,
+		tint = if plain then look.color or WHITE else WHITE,
+	}
+end
+
+local function keyOf(look: types.Look, size: number): string
+	local parts = { tostring(size), if look.color then look.color:ToHex() else "", tostring(look.strokeWidth) }
+	if look.outline then
+		table.insert(parts, `{look.outline.color:ToHex()} {look.outline.width}`)
+	end
+	if look.colors then
+		local named = {}
+		for id, color in look.colors do
+			table.insert(named, `{id}={color:ToHex()}`)
+		end
+		table.sort(named)
+		table.insert(parts, table.concat(named, ","))
+	end
+	return table.concat(parts, "|")
+end
+
+local function hold(styled: Styled, length: number, hear: Hear): () -> ()
+	local drawing, key = styled.drawing, keyOf(styled.look, length)
 	local all = pictures[drawing]
 	local known = all and all[key]
 	if known then
@@ -276,10 +307,11 @@ local function hold(
 			letGo(known, hear)
 		end
 	end
+	local wide, high = draw.extent(drawing, styled.look.outline)
+	local each = length / math.max(wide, high)
+	local size = Vector2.new(math.max(1, math.round(wide * each)), math.max(1, math.round(high * each)))
 	local picture: Picture = {
-		drawing = drawing,
-		look = look,
-		plain = plain,
+		styled = styled,
 		key = key,
 		size = size,
 		bytes = size.X * size.Y * 4,
@@ -303,10 +335,10 @@ local function hold(
 	end
 end
 
-local function isThere(drawing: types.Drawing, key: string): boolean
-	local all = pictures[drawing]
-	local known = all and all[key]
+local function isThere(styled: Styled, length: number): boolean
+	local all = pictures[styled.drawing]
+	local known = all and all[keyOf(styled.look, length)]
 	return known ~= nil and known.content ~= nil
 end
 
-return { hold = hold, isThere = isThere }
+return { style = style, hold = hold, isThere = isThere }

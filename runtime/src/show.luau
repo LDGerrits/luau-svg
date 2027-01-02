@@ -16,7 +16,6 @@ export type Shown = {
 	destroy: (self: Shown) -> (),
 }
 
-local WHITE = Color3.new(1, 1, 1)
 --- A device without room for images has none until something gives it back.
 local PREPARE_SECONDS = 10
 --- As large as Roblox lets an image be.
@@ -26,48 +25,6 @@ local function rounded(size: number): number
 	local wanted = math.max(size, 1) * settings.density
 	local step = if wanted <= 128 then 8 elseif wanted <= 512 then 16 else 32
 	return math.min(math.ceil(wanted / step) * step, LARGEST)
-end
-
-local function extent(drawing: Drawing, outline: types.Outline?): (number, number, number)
-	local room = if outline then outline.width * 2 else 0
-	return drawing.width + room, drawing.height + room, room
-end
-
-local function settle(drawing: Drawing, look: Look): (Look, boolean, Color3)
-	local colors = if look.colors and next(look.colors) ~= nil then look.colors else nil
-	local share = draw.ownShare(drawing.shapes)
-	local outline = if look.outline and look.outline.width > 0 then look.outline else nil
-	local plain = share == "all" and not colors and not outline
-	local how: Look = {
-		color = if plain or share == "none" then nil else look.color,
-		colors = colors,
-		strokeWidth = look.strokeWidth,
-		outline = outline,
-	}
-	return how, plain, if plain then look.color or WHITE else WHITE
-end
-
-local function keyOf(look: Look, size: number): string
-	local parts = { tostring(size), if look.color then look.color:ToHex() else "", tostring(look.strokeWidth) }
-	if look.outline then
-		table.insert(parts, `{look.outline.color:ToHex()} {look.outline.width}`)
-	end
-	if look.colors then
-		local named = {}
-		for id, color in look.colors do
-			table.insert(named, `{id}={color:ToHex()}`)
-		end
-		table.sort(named)
-		table.insert(parts, table.concat(named, ","))
-	end
-	return table.concat(parts, "|")
-end
-
-local function hold(drawing: Drawing, how: Look, plain: boolean, length: number, hear: pictures.Hear): () -> ()
-	local wide, high = extent(drawing, how.outline)
-	local each = length / math.max(wide, high)
-	local size = Vector2.new(math.max(1, math.round(wide * each)), math.max(1, math.round(high * each)))
-	return pictures.hold(drawing, how, plain, size, keyOf(how, length), hear)
 end
 
 local function centerOf(slice: Rect, margin: number, each: number): Rect
@@ -87,10 +44,7 @@ type Place = {
 local places: { [Instance]: Place } = setmetatable({}, { __mode = "kv" }) :: any
 
 type Wanted = {
-	drawing: Drawing,
-	how: Look,
-	plain: boolean,
-	tint: Color3,
+	styled: pictures.Styled,
 	size: number?,
 	slice: Rect?,
 }
@@ -109,11 +63,11 @@ local function release(held: Held?)
 end
 
 local function lengthIn(label: ImageLabel | ImageButton, wanted: Wanted): number
-	local drawing = wanted.drawing
+	local drawing = wanted.styled.drawing
 	if wanted.size then
 		return wanted.size
 	elseif wanted.slice then
-		local wide, high = extent(drawing, wanted.how.outline)
+		local wide, high = draw.extent(drawing, wanted.styled.look.outline)
 		return math.max(wide, high)
 	end
 	local space = label.AbsoluteSize
@@ -125,9 +79,9 @@ local function put(label: ImageLabel | ImageButton, content: Content, wanted: Wa
 	label.ImageRectOffset = Vector2.zero
 	label.ImageRectSize = Vector2.zero
 	if wanted.slice then
-		local wide, high, room = extent(wanted.drawing, wanted.how.outline)
+		local wide, high, room = draw.extent(wanted.styled.drawing, wanted.styled.look.outline)
 		label.ScaleType = Enum.ScaleType.Slice
-		label.SliceCenter = centerOf(wanted.slice, room / 2, length / math.max(wide, high))
+		label.SliceCenter = centerOf(wanted.slice, room, length / math.max(wide, high))
 		label.SliceScale = asked / length
 	else
 		label.ScaleType = Enum.ScaleType.Fit
@@ -156,7 +110,7 @@ local function placeIn(label: ImageLabel | ImageButton): Place
 				put(label, mine.content, goal, asked, length)
 				if tinted ~= goal then
 					tinted = goal
-					label.ImageColor3 = goal.tint
+					label.ImageColor3 = goal.styled.tint
 				end
 				if mine.state == "released" then
 					return
@@ -170,7 +124,7 @@ local function placeIn(label: ImageLabel | ImageButton): Place
 			coming = nil
 			update()
 		end
-		mine.release = hold(goal.drawing, goal.how, goal.plain, length, function(content: Content?)
+		mine.release = pictures.hold(goal.styled, length, function(content: Content?)
 			mine.content = content
 			if mine.state == "shown" then
 				if content then
@@ -192,7 +146,7 @@ local function placeIn(label: ImageLabel | ImageButton): Place
 	end
 
 	function update()
-		local drawing = wanted.drawing
+		local drawing = wanted.styled.drawing
 		local before = if begun and begun.wanted == wanted then begun else nil
 		if not (drawing.width > 0 and drawing.height > 0) then
 			if before or coming and coming.state == "placing" then
@@ -214,7 +168,7 @@ local function placeIn(label: ImageLabel | ImageButton): Place
 		if before and length <= before.length and length > before.length / 2 then
 			return
 		end
-		if coming and (coming.state == "placing" or not pictures.isThere(drawing, keyOf(wanted.how, length))) then
+		if coming and (coming.state == "placing" or not pictures.isThere(wanted.styled, length)) then
 			return
 		end
 		release(coming)
@@ -249,15 +203,7 @@ local function placeIn(label: ImageLabel | ImageButton): Place
 			if mistake then
 				error(mistake, 2)
 			end
-			local how, plain, tint = settle(other, look or {})
-			wanted = {
-				drawing = other,
-				how = how,
-				plain = plain,
-				tint = tint,
-				size = size,
-				slice = look and look.slice,
-			}
+			wanted = { styled = pictures.style(other, look or {}), size = size, slice = look and look.slice }
 			update()
 		end
 		function shown:destroy()
@@ -330,11 +276,10 @@ local function prepareAsync(drawings: {}, size: number, look: Look?)
 		if not (drawing.width > 0 and drawing.height > 0) then
 			continue
 		end
-		local how, plain = settle(drawing, look or {})
 		local isThere = false
 		local letGo = nothing
 		left += 1
-		letGo = hold(drawing, how, plain, rounded(size), function(content: Content?)
+		letGo = pictures.hold(pictures.style(drawing, look or {}), rounded(size), function(content: Content?)
 			if not isThere then
 				isThere = true
 				left -= 1

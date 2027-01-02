@@ -1,4 +1,5 @@
 --!strict
+local draw = require("./draw")
 local mistakes = require("./mistakes")
 local showing = require("./show")
 local types = require("./types")
@@ -14,8 +15,7 @@ local function sizeFor(drawing: types.Drawing, size: number?, outline: types.Out
 	if not (drawing.width > 0 and drawing.height > 0) then
 		return UDim2.new()
 	end
-	local room = if outline then outline.width * 2 else 0
-	local wide, high = drawing.width + room, drawing.height + room
+	local wide, high = draw.extent(drawing, outline)
 	local each = if size then size / math.max(wide, high) else 1
 	return UDim2.fromOffset(wide * each, high * each)
 end
