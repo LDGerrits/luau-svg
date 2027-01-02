@@ -17,7 +17,7 @@ rokit add LDGerrits/luau-svg
 Then add the runtime, which draws the icons in your game:
 
 - **Luau:** copy [`runtime/src`](runtime/src) into your game as `src/shared/svg`.
-- **roblox-ts:** `pnpm add "github:LDGerrits/luau-svg#v0.1.0&path:/runtime"`
+- **roblox-ts:** `pnpm add "github:LDGerrits/luau-svg#v1.0.0&path:/runtime"`
 
 It isn't on Wally or npm yet.
 

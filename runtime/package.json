@@ -1,6 +1,6 @@
 {
 	"name": "@rbxts/luau-svg",
-	"version": "0.1.0",
+	"version": "1.0.0",
 	"description": "Draws SVG files in Roblox, sharp at any size, without uploading them.",
 	"keywords": ["roblox", "roblox-ts", "svg", "icons", "vector", "editableimage"],
 	"author": "ldgerrits",
