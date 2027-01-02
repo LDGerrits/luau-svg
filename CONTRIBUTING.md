@@ -2,6 +2,7 @@
 
 - `cli/` is the tool, in Rust. It reads `.svg` files with [usvg](https://docs.rs/usvg) and writes modules.
 - `runtime/` is what draws them in the game, in Luau. It's also the Wally and npm package.
+- `npm/` is the tool as an npm package.
 - `fidelity/` compares what the runtime draws with resvg's picture of the same file.
 - `examples/` has a game in each language.
 
@@ -10,3 +11,5 @@
 Install [mise](https://mise.jdx.dev) and [Rust](https://rustup.rs), then `mise run check` runs everything. Something that's drawn wrong becomes an `.svg` in `tests/svg`, as small as it can be while it's still wrong. To look at a whole set of icons, run `mise run test:fidelity <folder>`.
 
 Why things are as they are is in [docs/internals](docs/internals).
+
+To release, push a tag such as `v1.0.0`, and publish the draft that GitHub makes of it. Then `mise run npm:pack 1.0.0` makes both npm packages of it in `build/npm`, and `npm publish <file>` publishes each.
