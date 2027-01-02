@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+	<path fill="none" stroke="#5b4636" stroke-width="2" stroke-linecap="round" d="M5 3v18"/>
+	<path id="cloth" fill="#2f9e6e" d="M6 4c4-2 8 2 13 0v9c-5 2-9-2-13 0Z"/>
+	<path id="stripe" fill="#fff" d="M6 7.5c4-2 8 2 13 0V10c-5 2-9-2-13 0Z"/>
+</svg>

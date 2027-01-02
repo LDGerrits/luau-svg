@@ -1,0 +1,97 @@
+[tools]
+node = "24.24.0"
+"aqua:Kampfkarren/selene" = "0.33.0"
+"aqua:rhysd/actionlint" = "1.7.12"
+"github:Anime-Vanguards/r-engine" = "0.39.0"
+"github:JohnnyMorganz/StyLua" = "v2.7.0"
+"github:JohnnyMorganz/luau-lsp" = "1.71.0"
+"github:lune-org/lune" = "v0.11.2"
+"github:rojo-rbx/rojo" = "7.7.1"
+
+[settings]
+locked = true
+lockfile_platforms = ["linux-x64", "macos-arm64", "windows-x64"]
+
+[tasks.check]
+description = "The check after each change: format, lint, types, every test, and the examples"
+depends = ["lint", "test"]
+
+[tasks.ci]
+description = "check, without writing fixes: fails on unformatted code"
+depends = ["lint:ci", "test"]
+
+[tasks.lint]
+run = ["cargo fmt --all", "stylua .", { task = "lint:ci" }]
+
+[tasks."lint:ci"]
+hide = true
+run = [
+	"cargo fmt --all --check",
+	"cargo clippy --workspace --all-targets --quiet -- -D warnings",
+	"stylua --check .",
+	"selene --quiet runtime/src examples/luau/src",
+	"actionlint",
+	{ task = "types" },
+]
+
+[tasks.types]
+description = "Type-check the runtime and the Luau example"
+depends = ["types:roblox"]
+run = [
+	"luau-lsp analyze --platform=roblox --definitions=@roblox=build/roblox.d.luau runtime/src",
+	"rojo sourcemap --absolute examples/luau --output build/sourcemap.json",
+	"luau-lsp analyze --platform=roblox --definitions=@roblox=build/roblox.d.luau --sourcemap=build/sourcemap.json examples/luau/src",
+]
+
+[tasks."types:roblox"]
+hide = true
+outputs = ["build/roblox.d.luau"]
+sources = ["mise.toml"]
+run = "curl --silent --show-error --fail --location --create-dirs --output build/roblox.d.luau https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/1.71.0/scripts/globalTypes.d.luau"
+
+[tasks.test]
+description = "Every test"
+depends = ["test:tool", "test:unit", "test:engine", "test:fidelity", "test:components", "test:examples"]
+
+[tasks."test:tool"]
+description = "The tool: what it makes of an .svg, and how it runs"
+run = "cargo test --quiet --package luau-svg"
+
+[tasks."test:unit"]
+description = "What the runtime works out by itself"
+run = "lune run runtime/tests/unit"
+
+[tasks."test:engine"]
+description = "The runtime with labels and images, in an offline Roblox"
+run = "r-engine run --harness runtime/tests/engine.luau --mount ReplicatedStorage/svg=runtime/src --seconds 180"
+
+[tasks."test:components"]
+description = "The components with the real React and Vide, from Luau and from roblox-ts"
+run = [
+	"npm ci --prefix runtime/tests/components --no-audit --no-fund --loglevel=error",
+	"npm run --prefix runtime/tests/components compile",
+	"r-engine run --harness runtime/tests/components.luau --rojo runtime/tests/components/default.project.json --seconds 10",
+]
+
+[tasks."test:fidelity"]
+description = "Draw every .svg in tests/svg, or in another folder (mise run test:fidelity <folder> --size 64), and compare each with resvg's picture"
+raw_args = true
+run = "cargo run --quiet --release --package fidelity --"
+
+[tasks."test:examples"]
+description = "Play both examples in an offline Roblox, after checking that their drawings are up to date"
+# Both build the tool, and while one replaces it the other can't start it.
+wait_for = ["test:tool"]
+run = [
+	"cargo run --quiet --package luau-svg -- --config examples/luau/luau-svg.toml --check",
+	"cargo run --quiet --package luau-svg -- --config examples/roblox-ts/luau-svg.toml --check",
+	"npm ci --prefix examples/roblox-ts --no-audit --no-fund --loglevel=error",
+	"npm run --prefix examples/roblox-ts compile",
+	"r-engine run --harness runtime/tests/example.luau --rojo examples/luau/default.project.json --seconds 2",
+	"r-engine run --harness runtime/tests/example.luau --rojo examples/roblox-ts/default.project.json --seconds 2",
+]
+
+[tasks.bench]
+description = "How long drawing takes without native code, or with it after --native"
+raw_args = true
+run = "r-engine run --host-clock --harness runtime/tests/bench.luau --mount ReplicatedStorage/svg=runtime/src --seconds 1"

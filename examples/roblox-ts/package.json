@@ -1,0 +1,20 @@
+{
+	"name": "luau-svg-example",
+	"private": true,
+	"scripts": {
+		"build": "luau-svg && rbxtsc",
+		"compile": "rbxtsc"
+	},
+	"dependencies": {
+		"@rbxts/luau-svg": "file:../../runtime",
+		"@rbxts/react": "17.3.13-ts.1",
+		"@rbxts/react-roblox": "17.3.13-ts.1",
+		"@rbxts/services": "1.6.0"
+	},
+	"devDependencies": {
+		"@rbxts/compiler-types": "3.0.0-types.0",
+		"@rbxts/types": "1.0.966",
+		"roblox-ts": "3.0.0",
+		"typescript": "5.5.3"
+	}
+}

@@ -1,0 +1,17 @@
+{
+	"name": "luau-svg-components",
+	"tree": {
+		"$className": "DataModel",
+		"ReplicatedStorage": {
+			"out": { "$path": "out" },
+			"rbxts_include": {
+				"$path": "include",
+				"node_modules": {
+					"$className": "Folder",
+					"@rbxts": { "$path": "node_modules/@rbxts" },
+					"@rbxts-js": { "$path": "node_modules/@rbxts-js" }
+				}
+			}
+		}
+	}
+}

@@ -1,0 +1,7 @@
+[workspace]
+members = ["cli", "fidelity"]
+resolver = "3"
+
+[profile.release]
+lto = "thin"
+strip = true

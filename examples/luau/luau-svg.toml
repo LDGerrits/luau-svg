@@ -1,0 +1,3 @@
+[[drawings]]
+input = "assets/icons/*.svg"
+output = "src/shared/icons.luau"

@@ -1,0 +1,25 @@
+{
+	"name": "luau-svg-example",
+	"tree": {
+		"$className": "DataModel",
+		"ReplicatedStorage": {
+			"Shared": { "$path": "out/shared" },
+			"rbxts_include": {
+				"$path": "include",
+				"node_modules": {
+					"$className": "Folder",
+					"@rbxts": { "$path": "node_modules/@rbxts" },
+					"@rbxts-js": { "$path": "node_modules/@rbxts-js" }
+				}
+			}
+		},
+		"Players": {
+			"$properties": { "CharacterAutoLoads": false }
+		},
+		"StarterPlayer": {
+			"StarterPlayerScripts": {
+				"Client": { "$path": "out/client" }
+			}
+		}
+	}
+}
