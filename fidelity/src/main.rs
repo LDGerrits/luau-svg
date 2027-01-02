@@ -165,7 +165,7 @@ fn run() -> Result<bool, Box<dyn Error>> {
             &module,
             luau_svg::luau::module("fidelity", &[("drawing".to_owned(), drawing)]),
         )?;
-        jobs.push(serde_json::json!({ "module": module, "width": size.0, "height": size.1, "out": pixels }));
+        jobs.push(serde_json::json!({ "name": name, "module": module, "width": size.0, "height": size.1, "out": pixels }));
         drawn.push((name, source, size, module, pixels));
     }
     let list = out.join("jobs.json");

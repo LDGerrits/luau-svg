@@ -1,3 +1,4 @@
+local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local load = require("./load")
@@ -269,6 +270,84 @@ local tests = {
 		local whole = gradient({ spreadMethod = "repeat", colorInterpolation = "linearRGB" })
 		local group = { shapes = { whole, line({}) }, shadows = { { color = RED } }, mask = { whole } }
 		same(mistakes.inDrawing({ width = 24, height = 24, shapes = { group } }), nil)
+	end,
+	["both files with types name the same fields and words, and a drawing may have just those"] = function()
+		local function inOrder(text, pattern)
+			local all = {}
+			for word in string.gmatch(text, pattern) do
+				table.insert(all, word)
+			end
+			table.sort(all)
+			return table.concat(all, " ")
+		end
+		local function typesIn(file, record, field)
+			local text, all = string.gsub(fs.readFile(`{source}/{file}`), "\r", ""), {}
+			for name, over, body in string.gmatch(text, record) do
+				local fields = table.clone(all[string.match(over, "extends (%w+)")] or {})
+				for line in string.gmatch(body, "[^\n]+") do
+					local key, kind = string.match(line, field)
+					if key and kind ~= "nil" then
+						kind = string.match(text, `type {string.match(kind, "^%w+")} = ("[^\n]+)`) or kind
+						fields[key] = inOrder(kind, '"(%a+)"')
+					end
+				end
+				all[name] = fields
+			end
+			return all
+		end
+		local function listed(fields)
+			local all = {}
+			for name, words in fields do
+				table.insert(all, `{name}({words})`)
+			end
+			table.sort(all)
+			return table.concat(all, " ")
+		end
+		local luau = typesIn("types.luau", "type (%w+)() = {\n(.-)\n}", "^\t(%w+): (.-)%??,$")
+		local typescript = typesIn("index.d.ts", "interface (%w+)([^{\n]*){\n(.-)\n}", "^\treadonly (%w+)%??: (.+);")
+		for _, name in { "Shape", "Group", "Shadow", "LinearGradient", "RadialGradient", "Stop", "Look", "Outline" } do
+			same(listed(typescript[name]), listed(luau[name]))
+		end
+
+		local function gradient(kind)
+			return function(more)
+				more.type, more.stops = kind, {}
+				return { d = "", fill = more }
+			end
+		end
+		for name, nodeWith in
+			{
+				Shape = function(more)
+					return more
+				end,
+				Group = function(more)
+					more.shapes = {}
+					return more
+				end,
+				Shadow = function(more)
+					return { shapes = {}, shadows = { more } }
+				end,
+				LinearGradient = gradient("linear"),
+				RadialGradient = gradient("radial"),
+				Stop = function(more)
+					return { d = "", fill = { type = "linear", stops = { more } } }
+				end,
+			}
+		do
+			local function allowed(field, pattern)
+				local drawing = { width = 9, height = 9, shapes = { nodeWith({ [field] = "wrong" }) } }
+				return inOrder(string.match(mistakes.inDrawing(drawing), pattern), "%f[%w]%w+")
+			end
+			local fields = {}
+			for field, words in luau[name] do
+				table.insert(fields, field)
+				if words ~= "" and field ~= "type" then
+					same(allowed(field, ' is (".+), and not '), inOrder(words .. " or", "%a+"))
+				end
+			end
+			table.insert(fields, "and")
+			same(allowed("none", ", only (.+)$"), inOrder(table.concat(fields, " "), "%w+"))
+		end
 	end,
 	["dashes leave gaps"] = function()
 		near(lined("M2 12H22", { strokeDasharray = { 3, 2 } }), 24, 0.2)
