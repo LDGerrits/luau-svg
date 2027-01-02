@@ -8,18 +8,29 @@ Keep `.svg` files next to your code. A command-line tool turns them into Luau mo
 
 ## Install
 
-Add the tool with [Rokit](https://github.com/rojo-rbx/rokit), or [download it](https://github.com/LDGerrits/luau-svg/releases):
+There are two parts: a tool for your computer, and a runtime that draws the icons in your game.
+
+**Luau:** add the tool with [Rokit](https://github.com/rojo-rbx/rokit):
 
 ```sh
 rokit add LDGerrits/luau-svg
 ```
 
-Then add the runtime, which draws the icons in your game:
+Then add the runtime to your `wally.toml`, and run `wally install`:
 
-- **Luau:** copy [`runtime/src`](runtime/src) into your game as `src/shared/svg`.
-- **roblox-ts:** `pnpm add "github:LDGerrits/luau-svg#v1.0.0&path:/runtime"`
+```toml
+[dependencies]
+svg = "ldgerrits/luau-svg@1.0.0"
+```
 
-It isn't on Wally or npm yet.
+**roblox-ts:** get both from npm, and put `npx` before the commands below:
+
+```sh
+npm install @rbxts/luau-svg
+npm install --save-dev luau-svg
+```
+
+You can also [download the tool](https://github.com/LDGerrits/luau-svg/releases).
 
 ## Use
 
@@ -33,7 +44,7 @@ In a client script:
 
 ```luau
 local icons = require(ReplicatedStorage.Shared.icons)
-local svg = require(ReplicatedStorage.Shared.svg)
+local svg = require(ReplicatedStorage.Packages.svg)
 
 svg.show(imageLabel, icons.heart, { color = Color3.fromHex("E5484D") })
 ```
