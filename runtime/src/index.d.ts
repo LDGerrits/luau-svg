@@ -151,14 +151,14 @@ export interface Look<Id extends string = string> {
 }
 
 export interface Shown {
-	/** SetByShow another drawing, or the same with another look. */
+	/** Shows another drawing, or the same with another look. */
 	set<Id extends string>(this: Shown, drawing: Drawing<Id>, look?: Look<NoInfer<Id>>, size?: number): void;
 	/** Gives back its room, and leaves the label empty. Destroying the label does this too. */
 	destroy(this: Shown): void;
 }
 
 /**
- * SetByShow a drawing in a label or a button, and keeps it sharp when that changes its size. It takes the place of what was
+ * Shows a drawing in a label or a button, and keeps it sharp when that changes its size. It takes the place of what was
  * shown there before, which stays until this one is ready.
  *
  * With a `size`, which is how many pixels long the picture is in the layout, it doesn't go by the size of the label. That's
