@@ -409,6 +409,13 @@ local function draw(
 		return if group.mask then both(all, areaOf(group.mask, placed)) else all
 	end
 
+	local function drawOn(fresh: Layer, all: { Node }, placed: Transform, linear: boolean)
+		local before = cover
+		cover = coverage.create(fresh.width, fresh.height, rest)
+		nodes(fresh, all, placed, false, linear)
+		cover = before
+	end
+
 	local seenOf: (types.Group, Transform, Layer) -> Layer?
 
 	local function turnedOf(group: types.Group, placed: Transform, seen: Layer): Layer
@@ -462,7 +469,6 @@ local function draw(
 		if not isStraight then
 			return turnedOf(group, placed, seen)
 		end
-		local outer = cover
 
 		local across, down = blurred(placed, effects.blur)
 		local wide, high = blur.blockFor(across), blur.blockFor(down)
@@ -478,8 +484,7 @@ local function draw(
 		end
 		local area = areaOf(group.shapes, placed)
 		local drawn = if effects.isNone then seen else near(area, past + further)
-		cover = coverage.create(drawn.width, drawn.height, rest)
-		nodes(drawn, group.shapes, small, false, linear)
+		drawOn(drawn, group.shapes, small, linear)
 
 		if #shadows > 0 then
 			local picture = if isChanged then near(grown(area, past), further) else seen
@@ -520,11 +525,9 @@ local function draw(
 		end
 		if group.mask then
 			local mask = pixels.layer(left, top, seen.width, seen.height)
-			cover = coverage.create(seen.width, seen.height, rest)
-			nodes(mask, group.mask, placed, false, false)
+			drawOn(mask, group.mask, placed, false)
 			pixels.hide(seen.pixels, mask.pixels, group.maskType or "alpha", rest)
 		end
-		cover = outer
 		return seen
 	end
 
