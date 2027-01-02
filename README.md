@@ -8,37 +8,28 @@ Keep `.svg` files next to your code. A command-line tool turns them into Luau mo
 
 ## Install
 
-There are two parts: a tool for your computer, and a runtime that draws the icons in your game.
-
-**Luau:** add the tool with [Rokit](https://github.com/rojo-rbx/rokit):
+Add the tool, which runs on your computer:
 
 ```sh
-rokit add LDGerrits/luau-svg
-```
-
-Then add the runtime to your `wally.toml`, and run `wally install`:
-
-```toml
-[dependencies]
-svg = "ldgerrits/luau-svg@1.0.0"
-```
-
-**roblox-ts:** get both from npm, and put `npx` before the commands below:
-
-```sh
-npm install @rbxts/luau-svg
 npm install --save-dev luau-svg
 ```
 
-You can also [download the tool](https://github.com/LDGerrits/luau-svg/releases).
+Or use [Rokit](https://github.com/rojo-rbx/rokit), with `rokit add LDGerrits/luau-svg`, or [download it](https://github.com/LDGerrits/luau-svg/releases).
+
+Then add the runtime, which draws the icons in your game:
+
+- **Luau:** put `svg = "ldgerrits/luau-svg@1.0.0"` under `[dependencies]` in your `wally.toml`, and run `wally install`.
+- **roblox-ts:** `npm install @rbxts/luau-svg`
 
 ## Use
 
 ```sh
-luau-svg init               # set up your project
-luau-svg add lucide:heart   # fetch an icon, or add your own .svg files
-luau-svg --watch            # turn them into a module, and again when they change
+npx luau-svg init               # set up your project
+npx luau-svg add lucide:heart   # fetch an icon, or add your own .svg files
+npx luau-svg --watch            # turn them into a module, and again when they change
 ```
+
+Leave out `npx` if you didn't install it with npm.
 
 In a client script:
 
