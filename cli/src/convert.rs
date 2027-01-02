@@ -14,14 +14,30 @@ const MATRIX_DIGITS: i32 = 6;
 pub struct Converted {
     pub drawing: Drawing,
     pub problems: Vec<String>,
-    pub colors: Vec<usvg::Color>,
 }
 
 pub fn convert(
     tree: &usvg::Tree,
-    second_colors: &[usvg::Color],
+    recolored: Option<&usvg::Tree>,
     filters: Option<&[String]>,
 ) -> Converted {
+    let Some(recolored) = recolored else {
+        return converted(tree, &[], filters).0;
+    };
+    let (_, others) = converted(recolored, &[], filters);
+    let (mut all, colors) = converted(tree, &others, filters);
+    if all.problems.is_empty() && colors.len() != others.len() {
+        all.problems
+            .push("it can't be told which of its colours are currentColor".to_owned());
+    }
+    all
+}
+
+fn converted(
+    tree: &usvg::Tree,
+    second_colors: &[usvg::Color],
+    filters: Option<&[String]>,
+) -> (Converted, Vec<usvg::Color>) {
     let (width, height) = (
         shortest(tree.size().width()),
         shortest(tree.size().height()),
@@ -40,15 +56,13 @@ pub fn convert(
         colors: Vec::new(),
     };
     let shapes = converter.nodes(tree.root(), Matrix::SAME, "");
-    Converted {
-        drawing: Drawing {
-            width,
-            height,
-            shapes,
-        },
-        problems: converter.problems,
-        colors: converter.colors,
-    }
+    let drawing = Drawing {
+        width,
+        height,
+        shapes,
+    };
+    let problems = converter.problems;
+    (Converted { drawing, problems }, converter.colors)
 }
 
 fn shortest(number: f32) -> f64 {

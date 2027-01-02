@@ -80,15 +80,15 @@ pub fn compile(svg: &str, options: &Options) -> Result<Drawing, Error> {
     let tree = tree?;
 
     let filters = source.filters.as_deref();
-    let second_colors = match source.color {
+    let recolored = match source.color {
         Some(at) => {
             let mut text = source.text.clone();
             text.replace_range(at, PROBES[1]);
-            convert(&parse(&text, &finder)?, &[], filters).colors
+            Some(parse(&text, &finder)?)
         }
-        None => Vec::new(),
+        None => None,
     };
-    let converted = convert(&tree, &second_colors, filters);
+    let converted = convert(&tree, recolored.as_ref(), filters);
 
     let missing = finder.missing();
     let heard = (heard.iter()).filter(|what| !is_known(what, !missing.is_empty()));
